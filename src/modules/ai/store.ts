@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createStore } from "../../lib/store";
 import { islandState } from "../../island/state";
+import { getSettings } from "../../settings/store";
 
 export interface ChatMessage {
   id: number;
@@ -125,7 +126,7 @@ export async function listen() {
   const status = new Channel<string>();
   status.onmessage = () => store.set((s) => ({ ...s, heard: "Transcrevendo…" }));
   try {
-    const text = await invoke<string>("voice_listen", { onStatus: status });
+    const text = await invoke<string>("voice_listen", { onStatus: status, autoStop: getSettings().voiceAutoStop });
     store.set((s) => ({ ...s, listening: false, heard: "" }));
     if (text.trim()) send(text);
   } catch (err) {

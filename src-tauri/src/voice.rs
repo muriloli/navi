@@ -19,8 +19,10 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RATE: u32 = 16_000;
 const CHUNK_SAMPLES: usize = 1_600; // 100 ms
 const BUFFERS: usize = 4;
-const SPEECH_RMS: f32 = 0.02;
-const END_SILENCE: Duration = Duration::from_millis(1_400);
+/// Speech must be this many times louder than the room noise measured while recording.
+const SPEECH_OVER_NOISE: f32 = 3.0;
+const MIN_SPEECH_RMS: f32 = 0.006;
+const END_SILENCE: Duration = Duration::from_millis(2_200);
 const NO_SPEECH: Duration = Duration::from_secs(8);
 const MAX_LENGTH: Duration = Duration::from_secs(90);
 
@@ -47,8 +49,9 @@ fn rms(samples: &[i16]) -> f32 {
     (sum / samples.len().max(1) as f64).sqrt() as f32
 }
 
-/// Records until the speaker pauses, `voice_stop` is called, or nothing is said at all.
-fn record() -> Result<Vec<i16>, String> {
+/// Records until `voice_stop` is called or, with `auto_stop`, until the speaker pauses
+/// (or never starts talking).
+fn record(auto_stop: bool) -> Result<Vec<i16>, String> {
     let format = WAVEFORMATEX {
         wFormatTag: WAVE_FORMAT_PCM as u16,
         nChannels: 1,
@@ -79,6 +82,9 @@ fn record() -> Result<Vec<i16>, String> {
     let started = Instant::now();
     let mut audio = Vec::new();
     let mut last_voice: Option<Instant> = None;
+    // Starts high and follows the quietest chunks, so it settles on the room's noise level.
+    let mut noise = f32::MAX;
+    let mut peak = 0f32;
     loop {
         let mut idle = true;
         for (h, b) in headers.iter_mut().zip(&buffers) {
@@ -87,19 +93,21 @@ fn record() -> Result<Vec<i16>, String> {
             }
             idle = false;
             let chunk = &b[..h.dwBytesRecorded as usize / 2];
-            if rms(chunk) > SPEECH_RMS {
+            let level = rms(chunk);
+            noise = if level < noise { level } else { noise * 0.995 + level * 0.005 };
+            peak = peak.max(level);
+            if level > (noise * SPEECH_OVER_NOISE).max(MIN_SPEECH_RMS) {
                 last_voice = Some(Instant::now());
             }
             audio.extend_from_slice(chunk);
             h.dwFlags &= !WHDR_DONE;
             unsafe { waveInAddBuffer(device, h, header_size) };
         }
-        let done = STOP.load(Ordering::Relaxed)
-            || started.elapsed() > MAX_LENGTH
-            || match last_voice {
-                Some(t) => t.elapsed() > END_SILENCE,
-                None => started.elapsed() > NO_SPEECH,
-            };
+        let paused = match last_voice {
+            Some(t) => t.elapsed() > END_SILENCE,
+            None => started.elapsed() > NO_SPEECH,
+        };
+        let done = STOP.load(Ordering::Relaxed) || started.elapsed() > MAX_LENGTH || (auto_stop && paused);
         if done {
             break;
         }
@@ -114,7 +122,8 @@ fn record() -> Result<Vec<i16>, String> {
         }
         waveInClose(device);
     }
-    Ok(if last_voice.is_some() { audio } else { Vec::new() })
+    eprintln!("[ilha] voice: noise {noise:.4}, peak {peak:.4}, {:.1}s", audio.len() as f32 / RATE as f32);
+    Ok(if last_voice.is_some() || !auto_stop { audio } else { Vec::new() })
 }
 
 fn wav(samples: &[i16]) -> Vec<u8> {
@@ -162,12 +171,12 @@ pub fn voice_ready() -> bool {
 /// Records one utterance and returns its text. `on_status` reports "transcrevendo" once
 /// recording ends, since local transcription takes a second or two.
 #[tauri::command(async)]
-pub fn voice_listen(on_status: Channel<String>) -> Result<String, String> {
+pub fn voice_listen(on_status: Channel<String>, auto_stop: bool) -> Result<String, String> {
     if !voice_ready() {
         return Err("Baixe o reconhecimento de voz em Configurações → IA → Voz.".into());
     }
     STOP.store(false, Ordering::Relaxed);
-    let audio = record()?;
+    let audio = record(auto_stop)?;
     if audio.is_empty() {
         return Ok(String::new());
     }
@@ -239,8 +248,8 @@ mod tests {
     }
 
     #[test]
-    fn silence_is_quiet() {
-        assert!(rms(&[0; 1600]) < SPEECH_RMS);
-        assert!(rms(&[8000; 1600]) > SPEECH_RMS);
+    fn rms_of_full_scale_and_silence() {
+        assert_eq!(rms(&[0; 1600]), 0.0);
+        assert!((rms(&[16384; 1600]) - 0.5).abs() < 1e-3);
     }
 }

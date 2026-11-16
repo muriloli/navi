@@ -22,6 +22,7 @@ export interface Settings {
   claudeCodePermissionMode: "default" | "acceptEdits" | "plan";
   focusDnd: boolean;
   voiceShortcut: string;
+  voiceAutoStop: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -44,6 +45,7 @@ export const defaultSettings: Settings = {
   claudeCodePermissionMode: "acceptEdits",
   focusDnd: true,
   voiceShortcut: "Alt+Shift+KeyV",
+  voiceAutoStop: true,
 };
 
 const store = createStore<Settings>(defaultSettings);

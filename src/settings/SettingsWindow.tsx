@@ -383,6 +383,9 @@ export function SettingsWindow() {
           <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
             <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
           </Row>
+          <Row label="Enviar quando eu parar de falar" hint="Desligado, a gravação só termina quando você clica no microfone de novo">
+            <Toggle checked={s.voiceAutoStop} onChange={(voiceAutoStop) => updateSettings({ voiceAutoStop })} />
+          </Row>
           <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
             <button
               onClick={() => invoke("open_action_log")}
