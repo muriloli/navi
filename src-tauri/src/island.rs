@@ -20,7 +20,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect,
 };
 
-const HIT_SLOP: f64 = 4.0;
+/// Margin around the pill that still counts as hovering it. Above the pill the margin reaches
+/// the top edge of the screen, the easiest place to throw the cursor at.
+const HIT_SLOP_X: f64 = 10.0;
+const HIT_SLOP_BOTTOM: f64 = 8.0;
 /// Backdrop samples are taken this far left/right of the pill, past its glow and shadow.
 const SAMPLE_GAP: f64 = 48.0;
 const SAMPLE_WIDTH: f64 = 24.0;
@@ -38,10 +41,13 @@ pub struct Rect {
 
 impl Rect {
     fn contains(&self, x: f64, y: f64) -> bool {
-        x >= self.x - HIT_SLOP
-            && x <= self.x + self.width + HIT_SLOP
-            && y >= self.y - HIT_SLOP
-            && y <= self.y + self.height + HIT_SLOP
+        // A hidden island reports an empty rect.
+        self.width > 0.0
+            && x >= self.x - HIT_SLOP_X
+            && x <= self.x + self.width + HIT_SLOP_X
+            // The window sits at the top of the monitor: below zero is another monitor.
+            && y >= 0.0
+            && y <= self.y + self.height + HIT_SLOP_BOTTOM
     }
 }
 

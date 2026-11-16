@@ -18,13 +18,13 @@ const COMPACT_HEIGHT = 34;
 const EXPANDED_WIDTH = 600;
 const HEADER_HEIGHT = 48;
 const DEFAULT_TAB_HEIGHT = 200;
-const HOVER_OPEN_DELAY_MS = 60;
-const HOVER_CLOSE_DELAY_MS = 240;
+const HOVER_OPEN_DELAY_MS = 30;
+const HOVER_CLOSE_DELAY_MS = 120;
 
-const SPRING_OPEN: Transition = { type: "spring", visualDuration: 0.5, bounce: 0.3 };
-const SPRING_CLOSE: Transition = { type: "spring", visualDuration: 0.42, bounce: 0.2 };
+const SPRING_OPEN: Transition = { type: "spring", visualDuration: 0.32, bounce: 0.3 };
+const SPRING_CLOSE: Transition = { type: "spring", visualDuration: 0.28, bounce: 0.2 };
 const INSTANT: Transition = { duration: 0.12 };
-const CONTENT_IN: Transition = { delay: 0.06, duration: 0.32, ease: [0.2, 0.8, 0.2, 1] };
+const CONTENT_IN: Transition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] };
 const CONTENT_OUT: Transition = { duration: 0.14, ease: "easeIn" };
 
 let modulesStarted = false;
