@@ -141,8 +141,7 @@ struct Done {
     text: String,
 }
 
-/// Starts `claude -p` in the background and returns at once; the reply arrives as `claude://done`.
-fn dispatch(resume: Option<&str>, cwd: &str, title: String, prompt: &str) -> Result<String, String> {
+fn spawn(resume: Option<&str>, cwd: &str, prompt: &str) -> Result<std::process::Child, String> {
     if !Path::new(cwd).is_dir() {
         return Err(format!("A pasta {cwd} não existe."));
     }
@@ -165,28 +164,76 @@ fn dispatch(resume: Option<&str>, cwd: &str, title: String, prompt: &str) -> Res
         .spawn()
         .map_err(|e| format!("Não consegui iniciar o Claude Code ({e}). Ele está instalado e no PATH?"))?;
     child.stdin.take().ok_or("stdin indisponível")?.write_all(prompt.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(child)
+}
 
+/// Waits for `claude -p` and returns (ok, reply, session id).
+fn collect(child: std::process::Child, key: String) -> (bool, String, String) {
+    match child.wait_with_output() {
+        Ok(out) => {
+            let parsed: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+            let text = parsed["result"].as_str().map(str::to_owned).unwrap_or_else(|| {
+                one_line(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)), 400)
+            });
+            let ok = out.status.success() && parsed["is_error"].as_bool() != Some(true);
+            (ok, text, parsed["session_id"].as_str().map(str::to_owned).unwrap_or(key))
+        }
+        Err(e) => (false, e.to_string(), key),
+    }
+}
+
+/// Starts `claude -p` in the background and returns at once; the reply arrives as `claude://done`.
+fn dispatch(resume: Option<&str>, cwd: &str, title: String, prompt: &str) -> Result<String, String> {
+    let child = spawn(resume, cwd, prompt)?;
     let key = resume.map(str::to_owned).unwrap_or_else(|| format!("new:{cwd}"));
     set_running(&key, true);
     std::thread::spawn(move || {
-        let output = child.wait_with_output();
+        let (ok, text, id) = collect(child, key.clone());
         set_running(&key, false);
-        let (ok, text, id) = match output {
-            Ok(out) => {
-                let parsed: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
-                let text = parsed["result"].as_str().map(str::to_owned).unwrap_or_else(|| {
-                    one_line(&format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)), 400)
-                });
-                let ok = out.status.success() && parsed["is_error"].as_bool() != Some(true);
-                (ok, text, parsed["session_id"].as_str().map(str::to_owned).unwrap_or(key))
-            }
-            Err(e) => (false, e.to_string(), key),
-        };
         if let Some(app) = APP.get() {
             let _ = app.emit("claude://done", Done { id, title, ok, text });
         }
     });
     Ok("Prompt enviado. A sessão está trabalhando em segundo plano; a ilha avisa quando terminar.".into())
+}
+
+/// Sends a prompt to a session and waits for its reply.
+pub(crate) fn ask(session: &Session, prompt: &str) -> Result<String, String> {
+    if running().contains(&session.id) {
+        return Err("Essa sessão ainda está processando o prompt anterior.".into());
+    }
+    let child = spawn(Some(&session.id), &session.cwd, prompt)?;
+    set_running(&session.id, true);
+    let (ok, text, _) = collect(child, session.id.clone());
+    set_running(&session.id, false);
+    if ok { Ok(text) } else { Err(format!("{}: {text}", session.title)) }
+}
+
+/// The latest session of the project whose folder ends with `name` (as Claude Code encodes it in
+/// `~/.claude/projects`), or else a recent session with `name` in its title.
+pub(crate) fn by_name(name: &str) -> Result<Session, String> {
+    let wanted: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let newest = projects_dir()
+        .and_then(|root| std::fs::read_dir(root).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|p| p.file_name().to_string_lossy().to_lowercase().ends_with(&wanted))
+        .flat_map(|p| std::fs::read_dir(p.path()).into_iter().flatten().flatten())
+        .filter(|f| f.path().extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|f| Some((f.path(), f.metadata().ok()?.modified().ok()?)))
+        .max_by_key(|(_, modified)| *modified);
+    if let Some((path, modified)) = newest {
+        let idle = SystemTime::now().duration_since(modified).unwrap_or_default();
+        if let Some(session) = parse_session(&path, idle, &running()) {
+            return Ok(session);
+        }
+    }
+    let lower = name.to_lowercase();
+    sessions()
+        .into_iter()
+        .find(|s| s.title.to_lowercase().contains(&lower))
+        .ok_or_else(|| format!("Nenhuma sessão do Claude Code com \"{name}\" na pasta ou no título."))
 }
 
 fn send_prompt(input: &Value) -> Result<String, String> {
@@ -237,6 +284,22 @@ pub const TOOLS: &[Tool] = &[
         level: |_| Level::Sensitive,
         describe: |i| format!("Enviar prompt para \"{}\"", session_label(i)),
         run: send_prompt,
+    },
+    Tool {
+        name: "claude_ask",
+        description: "Pergunta algo a uma sessão existente do Claude Code e espera a resposta, que é mostrada ao usuário exatamente como veio: você não vê nem reescreve. Use quando outra sessão é quem sabe responder (dados do projeto dela, chamados, consultas do MCP dela). Escreva o pedido como o usuário falou. Pede confirmação.",
+        schema: || json!({
+            "type": "object",
+            "properties": {
+                "session_id": { "type": "string", "description": "id (ou os 8 primeiros caracteres) vindo de claude_sessions" },
+                "prompt": { "type": "string" },
+            },
+            "required": ["session_id", "prompt"],
+            "additionalProperties": false,
+        }),
+        level: |_| Level::Sensitive,
+        describe: |i| format!("Perguntar a \"{}\"", session_label(i)),
+        run: |i| ask(&find(arg(i, "session_id")?)?, arg(i, "prompt")?),
     },
     Tool {
         name: "claude_new_session",

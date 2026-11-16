@@ -194,6 +194,10 @@ impl Provider for Anthropic {
         json!({ "role": "user", "content": content })
     }
 
+    fn assistant_message(&self, text: &str) -> Value {
+        json!({ "role": "assistant", "content": text })
+    }
+
     async fn turn(
         &self,
         system: &str,

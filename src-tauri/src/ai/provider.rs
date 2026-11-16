@@ -42,6 +42,7 @@ pub struct Turn {
 pub trait Provider {
     fn user_message(&self, text: &str) -> Value;
     fn tool_results(&self, results: Vec<ToolOutput>) -> Value;
+    fn assistant_message(&self, text: &str) -> Value;
     /// Streams one assistant turn, calling `on_text` for each text fragment.
     fn turn(
         &self,

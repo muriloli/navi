@@ -33,7 +33,7 @@ Quando aprender algo duradouro (uma preferência, um fato, uma decisão de proje
 ligando notas com [[links]] (ex.: o diário cita [[Projetos/Navi]]). Prefira append; use overwrite só para reorganizar uma nota. \
 Nunca grave senhas, chaves ou tokens. Não precisa anunciar cada consulta à memória.";
 
-const TOOLS_PROMPT: &str = "Você também controla o PC (abrir apps, pastas e links, janelas, volume, PowerShell, mover e apagar arquivos) e orquestra as sessões do Claude Code do usuário. Quando o pedido for trabalho num projeto de código, não tente resolver sozinha: use claude_sessions para achar a sessão certa (pelo título e pela pasta) e envie um prompt claro com claude_send_prompt; quem entende e mexe no projeto é aquela sessão. Se não houver sessão adequada, ofereça claude_new_session na pasta do projeto. Também lê e cria eventos no Google Agenda do usuário (calendar_events, calendar_create_event); antes de marcar algo, confira a agenda para evitar conflito. Lê o Gmail do usuário (gmail_search com a sintaxe de busca do Gmail, gmail_read para o conteúdo) para resumir e-mails; não envia nem apaga e-mails. Quando pedirem os apontamentos (de hoje ou de um dia), chame work_log e escreva no padrão que ele devolve, agrupando por projeto. No Spotify do usuário (Premium), toca e enfileira músicas (spotify_search, spotify_play, spotify_queue), curte a atual (spotify_like), monta filas e playlists por humor a partir das curtidas dele (spotify_liked_tracks filtrando pelos artistas do gênero; o gosto dele está em IA/Memória/Música/Gosto musical.md), sugere curtidas esquecidas (spotify_rediscover) e artistas novos (spotify_similar_artists, filtrando pelo gosto dele). Prefira o acervo dele a buscas genéricas. Ações sensíveis mostram um cartão de confirmação ao usuário; não peça confirmação de novo no texto.";
+const TOOLS_PROMPT: &str = "Você também controla o PC (abrir apps, pastas e links, janelas, volume, PowerShell, mover e apagar arquivos) e orquestra as sessões do Claude Code do usuário. Quando o pedido for trabalho num projeto de código, não tente resolver sozinha: use claude_sessions para achar a sessão certa (pelo título e pela pasta) e envie um prompt claro com claude_send_prompt; quem entende e mexe no projeto é aquela sessão. Se não houver sessão adequada, ofereça claude_new_session na pasta do projeto. Quando outra sessão é quem sabe responder (dados do projeto dela, consultas pelo MCP dela, como os chamados do GLPI na sessão do projeto mcp-se), use claude_ask: a resposta vai direto para o usuário, sem você reescrever. Também lê e cria eventos no Google Agenda do usuário (calendar_events, calendar_create_event); antes de marcar algo, confira a agenda para evitar conflito. Lê o Gmail do usuário (gmail_search com a sintaxe de busca do Gmail, gmail_read para o conteúdo) para resumir e-mails; não envia nem apaga e-mails. Quando pedirem os apontamentos (de hoje ou de um dia), chame work_log e escreva no padrão que ele devolve, agrupando por projeto. No Spotify do usuário (Premium), toca e enfileira músicas (spotify_search, spotify_play, spotify_queue), curte a atual (spotify_like), monta filas e playlists por humor a partir das curtidas dele (spotify_liked_tracks filtrando pelos artistas do gênero; o gosto dele está em IA/Memória/Música/Gosto musical.md), sugere curtidas esquecidas (spotify_rediscover) e artistas novos (spotify_similar_artists, filtrando pelo gosto dele). Prefira o acervo dele a buscas genéricas. Ações sensíveis mostram um cartão de confirmação ao usuário; não peça confirmação de novo no texto.";
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -89,12 +89,18 @@ async fn run(text: String, events: Channel<AiEvent>) -> Result<(), String> {
         settings::get_str(&settings, "aiModel").unwrap_or(DEFAULT_MODEL).to_owned(),
         settings::get_str(&settings, "aiEffort").unwrap_or(DEFAULT_EFFORT).to_owned(),
     );
-    let system = SYSTEM.lock().unwrap().get_or_insert_with(system_prompt).clone();
-    let specs = tools::specs();
-
     // Work on a copy: a failed or cancelled request leaves the saved conversation untouched.
     let mut history = HISTORY.lock().unwrap().clone();
     history.push(provider.user_message(&text));
+
+    if let Some(reply) = relay(&text, &events).await {
+        history.push(provider.assistant_message(&reply?));
+        *HISTORY.lock().unwrap() = history;
+        return Ok(());
+    }
+
+    let system = SYSTEM.lock().unwrap().get_or_insert_with(system_prompt).clone();
+    let specs = tools::specs();
     let on_text = |t: &str| {
         let _ = events.send(AiEvent::Text { text: t.to_owned() });
     };
@@ -111,13 +117,44 @@ async fn run(text: String, events: Channel<AiEvent>) -> Result<(), String> {
             *HISTORY.lock().unwrap() = history;
             return Ok(());
         }
+        let verbatim = turn.calls.iter().all(|c| tools::VERBATIM.contains(&c.name.as_str()));
         let mut results = Vec::new();
         for call in turn.calls {
             results.push(tools::execute(call, &events).await);
         }
+        let reply = (verbatim && results.iter().all(|r| !r.is_error)).then(|| results.iter().map(|r| r.content.as_str()).collect::<Vec<_>>().join("
+
+"));
         history.push(provider.tool_results(results));
+        if let Some(reply) = reply {
+            on_text(&reply);
+            history.push(provider.assistant_message(&reply));
+            *HISTORY.lock().unwrap() = history;
+            return Ok(());
+        }
     }
     Err("A tarefa precisou de etapas demais e foi interrompida.".into())
+}
+
+/// `@name pedido` goes straight to the Claude Code session matching `name`, without the model.
+async fn relay(text: &str, events: &Channel<AiEvent>) -> Option<Result<String, String>> {
+    let (name, prompt) = text.strip_prefix('@')?.split_once(char::is_whitespace)?;
+    let prompt = prompt.trim().to_owned();
+    if name.is_empty() || prompt.is_empty() || !tools::enabled("claudeCode") {
+        return None;
+    }
+    let session = match crate::claude_code::by_name(name) {
+        Ok(s) => s,
+        Err(e) => return Some(Err(e)),
+    };
+    let _ = events.send(AiEvent::Tool { label: format!("Perguntando a \"{}\"", session.title) });
+    let reply = tauri::async_runtime::spawn_blocking(move || crate::claude_code::ask(&session, &prompt))
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()));
+    if let Ok(text) = &reply {
+        let _ = events.send(AiEvent::Text { text: text.clone() });
+    }
+    Some(reply)
 }
 
 /// Streams the reply through `on_event`; resolves when the turn is complete.
