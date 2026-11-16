@@ -17,6 +17,7 @@ mod settings;
 mod shortcut;
 mod spotify;
 mod system;
+mod tasks;
 mod voice;
 mod wake;
 mod whatsapp;
@@ -134,6 +135,8 @@ pub fn run() {
             spotify::spotify_taste_update,
             spotify::lyrics,
             whatsapp::whatsapp_pair,
+            tasks::tasks_load,
+            tasks::tasks_save,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,
@@ -155,6 +158,7 @@ pub fn run() {
             audio::start(handle);
             notifications::start(handle);
             claude_code::start(handle);
+            tasks::start(handle);
             spotify::start(handle);
             Ok(())
         })
