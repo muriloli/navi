@@ -5,7 +5,6 @@ import { Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
-import { checkPiper, PIPER, ptVoices, say, stopSpeaking } from "../modules/ai/speech";
 
 const ACCENTS = ["#0A84FF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A"];
 
@@ -193,14 +192,13 @@ function McpStatus() {
   );
 }
 
-/** A local engine that is downloaded once (Whisper, Piper), with a progress button. */
-function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint, onReady }: {
+/** A local engine that is downloaded once (Whisper), with a progress button. */
+function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint }: {
   label: string;
   ready: string;
   install: string;
   readyHint: string;
   missingHint: string;
-  onReady?: () => void;
 }) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -216,7 +214,6 @@ function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint, 
     invoke(install, { onProgress: channel })
       .then(() => {
         setReady(true);
-        onReady?.();
       })
       .catch((e) => setError(String(e)))
       .finally(() => setProgress(null));
@@ -232,40 +229,6 @@ function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint, 
           {progress === null ? "Baixar" : `${progress}%`}
         </button>
       )}
-    </Row>
-  );
-}
-
-function VoiceRow() {
-  const s = useSettings();
-  const [voices, setVoices] = useState(ptVoices);
-  useEffect(() => {
-    const update = () => setVoices(ptVoices());
-    speechSynthesis.addEventListener("voiceschanged", update);
-    return () => speechSynthesis.removeEventListener("voiceschanged", update);
-  }, []);
-  const test = () => {
-    stopSpeaking();
-    say("Oi, eu sou a Navi. Posso abrir apps, mandar pedidos para o Claude Code e ler minhas respostas assim.");
-  };
-  return (
-    <Row label="Voz" hint="Automática usa a voz natural quando ela está instalada">
-      <select
-        value={s.voiceName}
-        onChange={(e) => updateSettings({ voiceName: e.target.value })}
-        className={`w-52 ${inputClass}`}
-      >
-        <option value="">Automática</option>
-        <option value={PIPER}>Faber (natural)</option>
-        {voices.map((v) => (
-          <option key={v.name} value={v.name}>
-            {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")}
-          </option>
-        ))}
-      </select>
-      <button onClick={test} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
-        Ouvir
-      </button>
     </Row>
   );
 }
@@ -417,31 +380,8 @@ export function SettingsWindow() {
             readyHint="Whisper local instalado: grátis e offline"
             missingHint="Whisper local, roda no seu PC. Download único de ~500 MB."
           />
-          <DownloadRow
-            label="Voz natural"
-            ready="tts_ready"
-            install="tts_install"
-            readyHint="Piper instalado: voz neural grátis e offline"
-            missingHint="Piper, voz neural que roda no seu PC. Download único de ~85 MB."
-            onReady={checkPiper}
-          />
           <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
             <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
-          </Row>
-          <Row label="Ler respostas em voz alta">
-            <Segmented
-              value={s.voiceReplies}
-              options={[
-                { value: "voice", label: "Quando eu falar" },
-                { value: "always", label: "Sempre" },
-                { value: "never", label: "Nunca" },
-              ]}
-              onChange={(voiceReplies) => updateSettings({ voiceReplies })}
-            />
-          </Row>
-          <VoiceRow />
-          <Row label="Velocidade da voz">
-            <Slider value={s.voiceRate} min={0.7} max={1.6} step={0.05} onChange={(voiceRate) => updateSettings({ voiceRate })} />
           </Row>
           <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
             <button

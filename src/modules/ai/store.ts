@@ -1,8 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createStore } from "../../lib/store";
 import { islandState } from "../../island/state";
-import { getSettings } from "../../settings/store";
-import { speaker, stopSpeaking } from "./speech";
 
 export interface ChatMessage {
   id: number;
@@ -51,12 +49,9 @@ export function requestFocus() {
   store.set((s) => ({ ...s, focusTick: s.focusTick + 1 }));
 }
 
-export async function send(text: string, spoken = false) {
+export async function send(text: string) {
   const prompt = text.trim();
   if (!prompt || store.get().busy) return;
-  stopSpeaking();
-  const mode = getSettings().voiceReplies;
-  const voice = mode === "always" || (mode === "voice" && spoken) ? speaker() : null;
   store.set((s) => ({
     ...s,
     busy: true,
@@ -73,7 +68,6 @@ export async function send(text: string, spoken = false) {
   channel.onmessage = (e) => {
     if (e.type === "text") {
       updateLast((m) => ({ ...m, text: m.text + (afterTool && m.text ? "\n\n" : "") + e.text }));
-      voice?.push(afterTool ? `\n${e.text}` : e.text);
       afterTool = false;
     } else if (e.type === "tool") {
       updateLast((m) => ({ ...m, tools: [...m.tools, e.label] }));
@@ -90,7 +84,6 @@ export async function send(text: string, spoken = false) {
     await invoke("ai_send", { text: prompt, onEvent: channel });
     const { messages } = store.get();
     const reply = messages[messages.length - 1]?.text ?? "";
-    voice?.end();
     doneListeners.forEach((fn) => fn(reply));
   } catch (err) {
     updateLast((m) => ({ ...m, error: String(err) }));
@@ -100,13 +93,11 @@ export async function send(text: string, spoken = false) {
 }
 
 export function cancel() {
-  stopSpeaking();
   invoke("ai_cancel");
   updateLast((m) => (m.role === "assistant" && !m.text ? { ...m, error: "Interrompido." } : m));
 }
 
 export function reset() {
-  stopSpeaking();
   invoke("ai_reset");
   store.set((s) => ({ ...s, messages: [], confirm: null }));
 }
@@ -129,7 +120,6 @@ export async function listen() {
     return;
   }
   if (store.get().busy) return;
-  stopSpeaking();
   store.set((s) => ({ ...s, listening: true, heard: "", voiceError: "" }));
   lockIsland(true);
   const status = new Channel<string>();
@@ -137,7 +127,7 @@ export async function listen() {
   try {
     const text = await invoke<string>("voice_listen", { onStatus: status });
     store.set((s) => ({ ...s, listening: false, heard: "" }));
-    if (text.trim()) send(text, true);
+    if (text.trim()) send(text);
   } catch (err) {
     store.set((s) => ({ ...s, listening: false, heard: "", voiceError: String(err) }));
     setTimeout(() => store.set((s) => ({ ...s, voiceError: "" })), 6000);

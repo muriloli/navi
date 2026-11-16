@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, KeyRound, Mic, SquareTerminal, Volume2, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, KeyRound, Mic, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { IslandModule } from "../types";
@@ -8,7 +8,6 @@ import { showActivity } from "../../island/activities";
 import { islandState } from "../../island/state";
 import { useSettings } from "../../settings/store";
 import { answer, cancel, hasApiKey, listen as listenVoice, onReplyDone, requestFocus, reset, send, useChat, type ChatMessage } from "./store";
-import { stopSpeaking, useSpeaking } from "./speech";
 
 const prettyShortcut = (s: string) => s.replace(/Key|Digit/g, "").replace("Space", "Espaço").split("+").join(" + ");
 
@@ -111,7 +110,6 @@ function ConfirmCard() {
 
 function AiTab() {
   const { messages, busy, focusTick, listening, heard, voiceError } = useChat();
-  const { speaking } = useSpeaking();
   const settings = useSettings();
   const [draft, setDraft] = useState("");
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -171,16 +169,7 @@ function AiTab() {
       <ConfirmCard />
       {voiceError && <div className="mb-1.5 px-1 text-[11.5px] leading-snug text-[#FF6961]">{voiceError}</div>}
       <div className="flex items-end gap-2">
-        {speaking && (
-          <button
-            onClick={stopSpeaking}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/15"
-            aria-label="Parar de falar"
-          >
-            <Volume2 size={15} strokeWidth={1.75} />
-          </button>
-        )}
-        {messages.length > 0 && !busy && !speaking && (
+        {messages.length > 0 && !busy && (
           <button
             onClick={reset}
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/45 hover:bg-white/10 hover:text-white"
