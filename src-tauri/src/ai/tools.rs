@@ -117,7 +117,7 @@ const MEMORY: &[Tool] = &[
 
 /// Tools grouped by the module that contributes them; the ids match `settings.modules`,
 /// so turning a module off in Configurações also hides its tools from the model.
-const MODULES: &[(&str, &[Tool])] = &[("memory", MEMORY), ("pc", crate::pc::TOOLS), ("media", crate::media::TOOLS), ("claudeCode", crate::claude_code::TOOLS), ("calendar", crate::google::TOOLS), ("gmail", crate::gmail::TOOLS), ("worklog", crate::worklog::TOOLS)];
+const MODULES: &[(&str, &[Tool])] = &[("memory", MEMORY), ("pc", crate::pc::TOOLS), ("media", crate::media::TOOLS), ("claudeCode", crate::claude_code::TOOLS), ("calendar", crate::google::TOOLS), ("gmail", crate::gmail::TOOLS), ("worklog", crate::worklog::TOOLS), ("rgb", crate::rgb::TOOLS)];
 
 pub fn enabled(module: &str) -> bool {
     crate::settings::read()["modules"][module].as_bool() != Some(false)

@@ -202,6 +202,7 @@ const TOOL_MODULES = [
   { id: "calendar", label: "Google Agenda", hint: "Ler eventos; criar evento pede confirmação" },
   { id: "worklog", label: "Apontamentos", hint: "Levanta sessões do Claude Code e commits do dia para montar os apontamentos" },
   { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
+  { id: "rgb", label: "Luzes RGB", hint: "Cor, efeito e brilho da RAM e do teclado via OpenRGB (servidor SDK ligado)" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];
 

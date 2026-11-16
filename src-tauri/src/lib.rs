@@ -10,6 +10,7 @@ mod media;
 mod notifications;
 mod obsidian;
 mod pc;
+mod rgb;
 mod secrets;
 mod settings;
 mod shortcut;
