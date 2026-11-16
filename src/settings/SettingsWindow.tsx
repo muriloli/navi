@@ -141,6 +141,9 @@ export function SettingsWindow() {
               <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.glow * 100)}%</span>
             </div>
           </Row>
+          <Row label="Cor automática" hint="Fica branca sobre fundos escuros e volta a ser preta nos claros">
+            <Toggle checked={s.adaptiveColor} onChange={(adaptiveColor) => updateSettings({ adaptiveColor })} />
+          </Row>
           <Row label="Reduzir movimento" hint="Troca as molas por transições curtas">
             <Toggle checked={s.reducedMotion} onChange={(reducedMotion) => updateSettings({ reducedMotion })} />
           </Row>

@@ -4,19 +4,29 @@
 //! turns mouse input on only while the cursor is over the pill.
 
 use serde::Deserialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
 use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
-    MONITOR_DEFAULTTOPRIMARY,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, MONITORINFO, MONITOR_DEFAULTTONULL,
+    MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect,
 };
 
 const HIT_SLOP: f64 = 4.0;
+/// Backdrop samples are taken this far left/right of the pill, past its glow and shadow.
+const SAMPLE_GAP: f64 = 48.0;
+const SAMPLE_WIDTH: f64 = 24.0;
+/// Hysteresis so the pill doesn't flicker on mid-grey backgrounds.
+const DARK_ENTER: f32 = 0.2;
+const DARK_EXIT: f32 = 0.3;
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct Rect {
@@ -37,9 +47,76 @@ impl Rect {
 
 static ISLAND_RECT: Mutex<Rect> = Mutex::new(Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 });
 
+static BACKDROP_DARK: AtomicBool = AtomicBool::new(false);
+
 #[tauri::command]
 pub fn set_island_rect(rect: Rect) {
     *ISLAND_RECT.lock().unwrap() = rect;
+}
+
+#[tauri::command]
+pub fn is_backdrop_dark() -> bool {
+    BACKDROP_DARK.load(Ordering::Relaxed)
+}
+
+/// Mean luminance (0..1) of a screen region, in physical pixels.
+fn mean_luma(screen: HDC, r: RECT) -> Option<f32> {
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    unsafe {
+        let mem = CreateCompatibleDC(screen);
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, bmp);
+        let copied = BitBlt(mem, 0, 0, w, h, screen, r.left, r.top, SRCCOPY).is_ok();
+        SelectObject(mem, old);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        let lines = GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bmp);
+        let _ = DeleteDC(mem);
+        if !copied || lines == 0 {
+            return None;
+        }
+        let sum: f32 = px
+            .chunks_exact(4)
+            .map(|p| 0.0722 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.2126 * p[2] as f32)
+            .sum();
+        Some(sum / (w * h) as f32 / 255.0)
+    }
+}
+
+/// Luminance of the screen on both sides of the pill (outside it, so the island itself is never sampled).
+fn backdrop_luma(origin: PhysicalPosition<i32>, scale: f64) -> Option<f32> {
+    let rect = *ISLAND_RECT.lock().unwrap();
+    if rect.width == 0.0 {
+        return None;
+    }
+    let to_px = |x: f64, y: f64| (origin.x + (x * scale) as i32, origin.y + (y * scale) as i32);
+    let strip = |x: f64| {
+        let (left, top) = to_px(x, rect.y);
+        let (right, bottom) = to_px(x + SAMPLE_WIDTH, rect.y + rect.height.min(40.0));
+        RECT { left, top, right, bottom }
+    };
+    let strips = [strip(rect.x - SAMPLE_GAP - SAMPLE_WIDTH), strip(rect.x + rect.width + SAMPLE_GAP)];
+    unsafe {
+        let screen = GetDC(HWND::default());
+        let lumas: Vec<f32> = strips.iter().filter_map(|r| mean_luma(screen, *r)).collect();
+        ReleaseDC(HWND::default(), screen);
+        (!lumas.is_empty()).then(|| lumas.iter().sum::<f32>() / lumas.len() as f32)
+    }
 }
 
 /// Pins the window to the top-center of the primary monitor; returns its origin and scale.
@@ -103,6 +180,17 @@ pub fn start(app: &AppHandle) {
             }
 
             let Some((origin, scale)) = placement else { continue };
+
+            if tick % 30 == 0 && !fullscreen {
+                if let Some(luma) = backdrop_luma(origin, scale) {
+                    let was = BACKDROP_DARK.load(Ordering::Relaxed);
+                    let dark = if was { luma < DARK_EXIT } else { luma < DARK_ENTER };
+                    if dark != was {
+                        BACKDROP_DARK.store(dark, Ordering::Relaxed);
+                        let _ = window.emit("island://backdrop", dark);
+                    }
+                }
+            }
             let mut cursor = POINT::default();
             if unsafe { GetCursorPos(&mut cursor) }.is_err() {
                 continue;

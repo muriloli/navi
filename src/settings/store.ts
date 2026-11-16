@@ -10,6 +10,7 @@ export interface Settings {
   accentColor: string;
   glow: number;
   reducedMotion: boolean;
+  adaptiveColor: boolean;
   modules: Record<string, boolean>;
   shortcut: string;
 }
@@ -22,6 +23,7 @@ export const defaultSettings: Settings = {
   accentColor: "#0A84FF",
   glow: 0.6,
   reducedMotion: false,
+  adaptiveColor: true,
   modules: {},
   shortcut: "Alt+Shift+Space",
 };

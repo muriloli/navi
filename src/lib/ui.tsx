@@ -6,7 +6,7 @@ export function Slider({
   max = 100,
   step = 1,
   onChange,
-  color = "#fff",
+  color = "rgb(var(--fg))",
   className = "",
 }: {
   value: number;
@@ -39,7 +39,7 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className="relative h-[24px] w-[42px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ background: checked ? "#30D158" : "rgba(255,255,255,0.16)" }}
+      style={{ background: checked ? "#30D158" : "rgb(var(--fg) / 0.16)" }}
     >
       <motion.span
         className="absolute top-[2px] h-5 w-5 rounded-full bg-white shadow"

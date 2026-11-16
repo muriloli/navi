@@ -72,6 +72,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_settings,
             island::set_island_rect,
+            island::is_backdrop_dark,
             settings::load_settings,
             settings::save_settings,
             media::media_state,

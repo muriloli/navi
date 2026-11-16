@@ -48,7 +48,7 @@ function Progress() {
             className="h-full rounded-full"
             style={{
               width: `${pct}%`,
-              background: accent ? `rgb(${accent})` : "#fff",
+              background: accent ? `rgb(${accent})` : "rgb(var(--fg))",
               transition: "width 0.25s linear, background 0.6s",
             }}
           />

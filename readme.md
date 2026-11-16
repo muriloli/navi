@@ -32,7 +32,7 @@ npx tauri build
 - **Atalho global** (padrão `Alt+Shift+Space`) abre e fecha a ilha.
 - **Configurações**: ícone de engrenagem na ilha expandida ou no menu da bandeja.
   Posição (flutuante/notch), distância do topo, tamanho, cor de destaque (capa do álbum ou fixa),
-  intensidade do brilho, reduzir movimento, módulos ativos, atalho e iniciar com o Windows.
+  intensidade do brilho, cor automática (a pílula fica branca sobre fundos escuros), reduzir movimento, módulos ativos, atalho e iniciar com o Windows.
   As configurações ficam em `%APPDATA%\Ilha\settings.json`.
 
 ## Como funciona

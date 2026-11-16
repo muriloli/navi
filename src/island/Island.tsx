@@ -33,8 +33,10 @@ function useWindowSignals() {
   const [hovered, setHovered] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [darkBackdrop, setDarkBackdrop] = useState(false);
 
   useEffect(() => {
+    invoke<boolean>("is_backdrop_dark").then(setDarkBackdrop);
     const unlisten = [
       listen<boolean>("island://hover", ({ payload }) => {
         setHovered(payload);
@@ -42,11 +44,12 @@ function useWindowSignals() {
       }),
       listen<boolean>("island://fullscreen", ({ payload }) => setFullscreen(payload)),
       listen("island://toggle", () => setPinned((p) => !p)),
+      listen<boolean>("island://backdrop", ({ payload }) => setDarkBackdrop(payload)),
     ];
     return () => unlisten.forEach((p) => p.then((off) => off()));
   }, []);
 
-  return { hovered, fullscreen, pinned };
+  return { hovered, fullscreen, pinned, darkBackdrop };
 }
 
 const hexToRgb = (hex: string) => {
@@ -141,7 +144,7 @@ export function Island() {
   const media = useMedia();
   const timer = useTimer();
   const activities = useActivities();
-  const { hovered, fullscreen, pinned } = useWindowSignals();
+  const { hovered, fullscreen, pinned, darkBackdrop } = useWindowSignals();
   const [expanded, setExpanded] = useState(false);
   const [tabId, setTabId] = useState(modules[0].id);
 
@@ -193,13 +196,14 @@ export function Island() {
     invoke("set_island_rect", { rect });
   }, [mode, size.w, size.h, top, scale]);
 
+  const light = settings.adaptiveColor && darkBackdrop;
   const accent = accentOf(settings, media.accent);
   const glow = accent && settings.glow > 0 && (showMedia || mode !== "compact") ? settings.glow : 0;
   const glowColor = accent ?? "0 0 0";
   const boxShadow = [
     `0 0 ${12 + 26 * glow}px rgb(${glowColor} / ${glow ? 0.12 + 0.3 * glow : 0})`,
     `0 10px 30px rgb(0 0 0 / ${mode === "expanded" ? 0.35 : 0})`,
-    "inset 0 0 0 0.5px rgb(255 255 255 / 0.07)",
+    `inset 0 0 0 0.5px rgb(${light ? "0 0 0" : "255 255 255"} / 0.07)`,
   ].join(", ");
 
   const reduced = settings.reducedMotion;
@@ -208,8 +212,14 @@ export function Island() {
   return (
     <div className="pointer-events-none fixed inset-0">
       <motion.div
-        className="pointer-events-auto absolute left-1/2 overflow-hidden bg-black"
-        style={{ top, x: "-50%", scale, transformOrigin: "50% 0%" }}
+        className="pointer-events-auto absolute left-1/2 overflow-hidden text-white"
+        style={{
+          top,
+          x: "-50%",
+          scale,
+          transformOrigin: "50% 0%",
+          ...(light && ({ "--fg": "0 0 0", "--bg": "255 255 255" } as React.CSSProperties)),
+        }}
         initial={{ width: COMPACT_HEIGHT, height: COMPACT_HEIGHT, borderRadius: COMPACT_HEIGHT / 2, opacity: 0 }}
         animate={{
           width: size.w,
@@ -218,8 +228,9 @@ export function Island() {
           y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
           opacity: mode === "hidden" ? 0 : 1,
           boxShadow,
+          backgroundColor: light ? "#fff" : "#000",
         }}
-        transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 } }}
+        transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
         <motion.div
           className="pointer-events-none absolute inset-0"

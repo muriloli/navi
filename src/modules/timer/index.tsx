@@ -126,7 +126,7 @@ function RoundButton({ onClick, children, tint }: { onClick: () => void; childre
       onClick={onClick}
       whileTap={{ scale: 0.9 }}
       className="grid h-12 w-12 place-items-center rounded-full"
-      style={{ background: tint ? `${tint}33` : "rgba(255,255,255,0.1)", color: tint ?? "#fff" }}
+      style={{ background: tint ? `${tint}33` : "rgb(var(--fg) / 0.1)", color: tint ?? "rgb(var(--fg))" }}
     >
       {children}
     </motion.button>

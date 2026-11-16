@@ -7,7 +7,9 @@
   font-feature-settings: "cv11", "ss01", "ss03";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  color: #fff;
+  --fg: 255 255 255;
+  --bg: 0 0 0;
+  color: rgb(var(--fg));
   color-scheme: dark;
 }
 
@@ -35,7 +37,7 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--fill, #fff) var(--pct, 0%), rgba(255, 255, 255, 0.14) var(--pct, 0%));
+  background: linear-gradient(to right, var(--fill, rgb(var(--fg))) var(--pct, 0%), rgb(var(--fg) / 0.14) var(--pct, 0%));
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -43,7 +45,7 @@ input[type="range"]::-webkit-slider-thumb {
   height: 16px;
   margin-top: -5px;
   border-radius: 999px;
-  background: #fff;
+  background: rgb(var(--fg));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   opacity: 0;
   transition: opacity 0.15s;

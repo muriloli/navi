@@ -48,7 +48,7 @@ export function Visualizer({ height = 14 }: { height?: number }) {
           className="w-[3px] rounded-full"
           style={{
             height: "100%",
-            background: accent ? `rgb(${accent})` : "#fff",
+            background: accent ? `rgb(${accent})` : "rgb(var(--fg))",
             transform: playing ? undefined : "scaleY(0.25)",
             animation: playing ? `eq ${t}s ease-in-out ${i * -0.23}s infinite` : "none",
             transition: "transform 0.3s, background 0.6s",
