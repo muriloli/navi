@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { createStore } from "../../lib/store";
 import { islandState } from "../../island/state";
+import { getSettings } from "../../settings/store";
+import { speaker, stopSpeaking } from "./speech";
 
 export interface ChatMessage {
   id: number;
@@ -28,9 +30,13 @@ interface Chat {
   confirm: Confirmation | null;
   /** Bumped to ask the chat input to take focus. */
   focusTick: number;
+  listening: boolean;
+  /** What the recognizer has heard so far, shown live in the input. */
+  heard: string;
+  voiceError: string;
 }
 
-const store = createStore<Chat>({ messages: [], busy: false, confirm: null, focusTick: 0 });
+const store = createStore<Chat>({ messages: [], busy: false, confirm: null, focusTick: 0, listening: false, heard: "", voiceError: "" });
 export const useChat = store.use;
 
 let nextId = 1;
@@ -45,9 +51,12 @@ export function requestFocus() {
   store.set((s) => ({ ...s, focusTick: s.focusTick + 1 }));
 }
 
-export async function send(text: string) {
+export async function send(text: string, spoken = false) {
   const prompt = text.trim();
   if (!prompt || store.get().busy) return;
+  stopSpeaking();
+  const mode = getSettings().voiceReplies;
+  const voice = mode === "always" || (mode === "voice" && spoken) ? speaker() : null;
   store.set((s) => ({
     ...s,
     busy: true,
@@ -64,6 +73,7 @@ export async function send(text: string) {
   channel.onmessage = (e) => {
     if (e.type === "text") {
       updateLast((m) => ({ ...m, text: m.text + (afterTool && m.text ? "\n\n" : "") + e.text }));
+      voice?.push(afterTool ? `\n${e.text}` : e.text);
       afterTool = false;
     } else if (e.type === "tool") {
       updateLast((m) => ({ ...m, tools: [...m.tools, e.label] }));
@@ -80,6 +90,7 @@ export async function send(text: string) {
     await invoke("ai_send", { text: prompt, onEvent: channel });
     const { messages } = store.get();
     const reply = messages[messages.length - 1]?.text ?? "";
+    voice?.end();
     doneListeners.forEach((fn) => fn(reply));
   } catch (err) {
     updateLast((m) => ({ ...m, error: String(err) }));
@@ -89,11 +100,13 @@ export async function send(text: string) {
 }
 
 export function cancel() {
+  stopSpeaking();
   invoke("ai_cancel");
   updateLast((m) => (m.role === "assistant" && !m.text ? { ...m, error: "Interrompido." } : m));
 }
 
 export function reset() {
+  stopSpeaking();
   invoke("ai_reset");
   store.set((s) => ({ ...s, messages: [], confirm: null }));
 }
@@ -106,3 +119,29 @@ export function answer(allow: boolean) {
 }
 
 export const hasApiKey = () => invoke<boolean>("has_secret", { name: "anthropic_api_key" });
+
+const lockIsland = (locked: boolean) => islandState.set((s) => ({ ...s, locked, ...(locked ? { tab: "ai", pinned: true } : {}) }));
+
+/** Toggles listening: the first call starts, a second one ends early and sends what was heard. */
+export async function listen() {
+  if (store.get().listening) {
+    invoke("voice_stop");
+    return;
+  }
+  if (store.get().busy) return;
+  stopSpeaking();
+  store.set((s) => ({ ...s, listening: true, heard: "", voiceError: "" }));
+  lockIsland(true);
+  const partial = new Channel<string>();
+  partial.onmessage = (heard) => store.set((s) => ({ ...s, heard }));
+  try {
+    const text = await invoke<string>("voice_listen", { onPartial: partial });
+    store.set((s) => ({ ...s, listening: false, heard: "" }));
+    if (text.trim()) send(text, true);
+  } catch (err) {
+    store.set((s) => ({ ...s, listening: false, heard: "", voiceError: String(err) }));
+    setTimeout(() => store.set((s) => ({ ...s, voiceError: "" })), 6000);
+  } finally {
+    lockIsland(false);
+  }
+}

@@ -12,6 +12,7 @@ mod secrets;
 mod settings;
 mod shortcut;
 mod system;
+mod voice;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -113,6 +114,8 @@ pub fn run() {
             claude_code::claude_sessions,
             focus::focus_dnd_begin,
             focus::focus_dnd_end,
+            voice::voice_listen,
+            voice::voice_stop,
             mcp::mcp_status,
         ])
         .setup(|app| {

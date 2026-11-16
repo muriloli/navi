@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, KeyRound, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, KeyRound, Mic, SquareTerminal, Volume2, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { IslandModule } from "../types";
 import { showActivity } from "../../island/activities";
 import { islandState } from "../../island/state";
 import { useSettings } from "../../settings/store";
-import { answer, cancel, hasApiKey, onReplyDone, requestFocus, reset, send, useChat, type ChatMessage } from "./store";
+import { answer, cancel, hasApiKey, listen as listenVoice, onReplyDone, requestFocus, reset, send, useChat, type ChatMessage } from "./store";
+import { stopSpeaking, useSpeaking } from "./speech";
 
 const prettyShortcut = (s: string) => s.replace(/Key|Digit/g, "").replace("Space", "Espaço").split("+").join(" + ");
 
@@ -109,7 +110,8 @@ function ConfirmCard() {
 }
 
 function AiTab() {
-  const { messages, busy, focusTick } = useChat();
+  const { messages, busy, focusTick, listening, heard, voiceError } = useChat();
+  const { speaking } = useSpeaking();
   const settings = useSettings();
   const [draft, setDraft] = useState("");
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -162,12 +164,23 @@ function AiTab() {
             <Sparkles size={24} strokeWidth={1.5} />
             <div className="text-[13px]">Pergunte qualquer coisa</div>
             <div className="text-[11.5px] text-white/30">{prettyShortcut(settings.chatShortcut)} abre o chat de qualquer lugar</div>
+            <div className="text-[11.5px] text-white/30">{prettyShortcut(settings.voiceShortcut)} para falar</div>
           </div>
         )}
       </div>
       <ConfirmCard />
+      {voiceError && <div className="mb-1.5 px-1 text-[11.5px] leading-snug text-[#FF6961]">{voiceError}</div>}
       <div className="flex items-end gap-2">
-        {messages.length > 0 && !busy && (
+        {speaking && (
+          <button
+            onClick={stopSpeaking}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/15"
+            aria-label="Parar de falar"
+          >
+            <Volume2 size={15} strokeWidth={1.75} />
+          </button>
+        )}
+        {messages.length > 0 && !busy && !speaking && (
           <button
             onClick={reset}
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/45 hover:bg-white/10 hover:text-white"
@@ -180,7 +193,8 @@ function AiTab() {
           <textarea
             ref={input}
             rows={1}
-            value={draft}
+            value={listening ? heard : draft}
+            readOnly={listening}
             onChange={(e) => setDraft(e.target.value)}
             onFocus={() => lock(true)}
             onBlur={() => lock(false)}
@@ -190,9 +204,25 @@ function AiTab() {
                 submit();
               }
             }}
-            placeholder="Mensagem para o Claude"
+            placeholder={listening ? "Ouvindo…" : "Mensagem para o Claude"}
             className="max-h-24 flex-1 resize-none bg-transparent py-2 text-[13.5px] leading-5 outline-none placeholder:text-white/30 [field-sizing:content]"
           />
+          {!busy && !draft.trim() ? (
+            <button
+              onClick={listenVoice}
+              className={`relative mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-full ${listening ? "bg-[#FF453A] text-white" : "text-white/55 hover:bg-white/10 hover:text-white"}`}
+              aria-label={listening ? "Parar de ouvir" : "Falar"}
+            >
+              {listening && (
+                <motion.span
+                  className="absolute inset-0 rounded-full bg-[#FF453A]"
+                  animate={{ scale: [1, 1.6], opacity: [0.5, 0] }}
+                  transition={{ duration: 1.2, repeat: Infinity }}
+                />
+              )}
+              <Mic size={15} strokeWidth={2} className="relative" />
+            </button>
+          ) : (
           <button
             onClick={busy ? cancel : submit}
             disabled={!busy && !draft.trim()}
@@ -201,6 +231,7 @@ function AiTab() {
           >
             {busy ? <Square size={11} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={15} strokeWidth={2.25} />}
           </button>
+          )}
         </div>
       </div>
     </div>
@@ -247,6 +278,7 @@ export const aiModule: IslandModule = {
   height: 330,
   start() {
     listen("island://chat", requestFocus);
+    listen("island://voice", listenVoice);
     listen<ClaudeDone>("claude://done", (e) =>
       showActivity({ id: `claude:${e.payload.id}`, width: 420, height: 64, durationMs: 8000, content: <ClaudeCodeActivity done={e.payload} /> }),
     );

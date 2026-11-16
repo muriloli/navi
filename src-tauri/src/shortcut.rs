@@ -6,8 +6,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const DEFAULT_SHORTCUT: &str = "Alt+Shift+Space";
 const DEFAULT_CHAT_SHORTCUT: &str = "Alt+Shift+KeyC";
+const DEFAULT_VOICE_SHORTCUT: &str = "Alt+Shift+KeyV";
 
 static CHAT: Mutex<Option<Shortcut>> = Mutex::new(None);
+static VOICE: Mutex<Option<Shortcut>> = Mutex::new(None);
 /// Combos another program already holds, shown as a warning in the settings window.
 static CONFLICTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -28,6 +30,8 @@ pub fn plugin() -> TauriPlugin<Wry> {
                     let _ = window.set_focus();
                 }
                 let _ = app.emit("island://chat", ());
+            } else if VOICE.lock().unwrap().as_ref() == Some(shortcut) {
+                let _ = app.emit("island://voice", ());
             } else {
                 let _ = app.emit("island://toggle", ());
             }
@@ -43,7 +47,11 @@ pub fn apply(app: &AppHandle, settings: &Value) {
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
     let mut conflicts = Vec::new();
-    for combo in [combo(settings, "shortcut", DEFAULT_SHORTCUT), combo(settings, "chatShortcut", DEFAULT_CHAT_SHORTCUT)] {
+    for combo in [
+        combo(settings, "shortcut", DEFAULT_SHORTCUT),
+        combo(settings, "chatShortcut", DEFAULT_CHAT_SHORTCUT),
+        combo(settings, "voiceShortcut", DEFAULT_VOICE_SHORTCUT),
+    ] {
         if let Err(e) = shortcuts.register(combo) {
             eprintln!("[ilha] failed to register shortcut {combo}: {e}");
             conflicts.push(combo.to_owned());
@@ -51,4 +59,5 @@ pub fn apply(app: &AppHandle, settings: &Value) {
     }
     *CONFLICTS.lock().unwrap() = conflicts;
     *CHAT.lock().unwrap() = combo(settings, "chatShortcut", DEFAULT_CHAT_SHORTCUT).parse().ok();
+    *VOICE.lock().unwrap() = combo(settings, "voiceShortcut", DEFAULT_VOICE_SHORTCUT).parse().ok();
 }

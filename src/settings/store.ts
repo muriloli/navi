@@ -21,6 +21,10 @@ export interface Settings {
   mcpServers: Record<string, unknown>;
   claudeCodePermissionMode: "default" | "acceptEdits" | "plan";
   focusDnd: boolean;
+  voiceReplies: "voice" | "always" | "never";
+  voiceName: string;
+  voiceRate: number;
+  voiceShortcut: string;
 }
 
 export const defaultSettings: Settings = {
@@ -42,6 +46,10 @@ export const defaultSettings: Settings = {
   mcpServers: {},
   claudeCodePermissionMode: "acceptEdits",
   focusDnd: true,
+  voiceReplies: "voice",
+  voiceName: "",
+  voiceRate: 1.1,
+  voiceShortcut: "Alt+Shift+KeyV",
 };
 
 const store = createStore<Settings>(defaultSettings);
