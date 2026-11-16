@@ -118,10 +118,12 @@ function AiTab() {
 
   useEffect(() => {
     hasApiKey().then(setHasKey);
+    // An unmounting textarea doesn't fire blur, so release the lock here too.
+    return () => islandState.set((s) => ({ ...s, locked: false }));
   }, []);
   useEffect(() => {
     if (focusTick) input.current?.focus();
-  }, [focusTick]);
+  }, [focusTick, hasKey]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [messages]);
@@ -133,7 +135,8 @@ function AiTab() {
   };
   const lock = (locked: boolean) => islandState.set((s) => ({ ...s, locked }));
 
-  if (hasKey === false) {
+  if (hasKey === null) return null;
+  if (!hasKey) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-10 text-center">
         <KeyRound size={26} strokeWidth={1.5} className="text-white/40" />
