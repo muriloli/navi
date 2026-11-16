@@ -226,6 +226,102 @@ fn write_in(vault: &Path, rel: &str, content: &str, mode: &str) -> Result<String
     Ok(format!("{verb}: {}", relative(vault, &path)))
 }
 
+const MAX_GRAPH_NOTES: usize = 2_000;
+
+#[derive(serde::Serialize)]
+pub struct GraphNode {
+    /// Vault-relative path without `.md`; unresolved links get their link text instead.
+    id: String,
+    name: String,
+    memory: bool,
+    /// False for `[[links]]` to notes that don't exist yet.
+    exists: bool,
+    /// Unix ms; 0 for unresolved links.
+    created: u64,
+    modified: u64,
+}
+
+#[derive(serde::Serialize)]
+pub struct Graph {
+    vault: String,
+    nodes: Vec<GraphNode>,
+    links: Vec<(String, String)>,
+}
+
+fn unix_ms(time: std::io::Result<std::time::SystemTime>) -> u64 {
+    time.ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Notes and `[[links]]` of the whole vault, resolved like Obsidian does (by path, else by name).
+fn graph_in(vault: &Path) -> Graph {
+    let mut paths = Vec::new();
+    notes(vault, &mut paths);
+    paths.truncate(MAX_GRAPH_NOTES);
+    let id_of = |path: &Path| relative(vault, path).trim_end_matches(".md").to_owned();
+    let mut nodes: Vec<GraphNode> = paths
+        .iter()
+        .map(|path| {
+            let id = id_of(path);
+            let meta = fs::metadata(path).ok();
+            GraphNode {
+                name: id.rsplit('/').next().unwrap_or(&id).to_owned(),
+                memory: id.starts_with(MEMORY_DIR),
+                exists: true,
+                created: meta.as_ref().map(|m| unix_ms(m.created())).unwrap_or(0),
+                modified: meta.as_ref().map(|m| unix_ms(m.modified())).unwrap_or(0),
+                id,
+            }
+        })
+        .collect();
+    let resolve_link = |target: &str| -> Option<String> {
+        let target = target.trim_end_matches(".md");
+        let lower = target.to_lowercase();
+        let name = lower.rsplit('/').next().unwrap_or(&lower);
+        nodes.iter().find(|n| n.id.to_lowercase() == lower).or_else(|| nodes.iter().find(|n| n.name.to_lowercase() == name)).map(|n| n.id.clone())
+    };
+    let mut links = Vec::new();
+    let mut ghosts: Vec<String> = Vec::new();
+    for path in &paths {
+        let Ok(text) = fs::read_to_string(path) else { continue };
+        let from = id_of(path);
+        for target in outlinks(&text) {
+            let to = resolve_link(&target).unwrap_or_else(|| {
+                if !ghosts.contains(&target) {
+                    ghosts.push(target.clone());
+                }
+                target.clone()
+            });
+            if to != from && !links.contains(&(from.clone(), to.clone())) {
+                links.push((from.clone(), to));
+            }
+        }
+    }
+    nodes.extend(ghosts.into_iter().map(|id| GraphNode {
+        name: id.rsplit('/').next().unwrap_or(&id).to_owned(),
+        memory: false,
+        exists: false,
+        created: 0,
+        modified: 0,
+        id,
+    }));
+    Graph { vault: vault.to_string_lossy().into_owned(), nodes, links }
+}
+
+#[tauri::command(async)]
+pub fn memory_graph() -> Result<Graph, String> {
+    Ok(graph_in(&vault()?))
+}
+
+#[tauri::command]
+pub fn memory_open(id: String) -> Result<(), String> {
+    let path = resolve(&vault()?, &id)?;
+    let url = reqwest::Url::parse_with_params("obsidian://open", &[("path", path.to_string_lossy())]).map_err(|e| e.to_string())?;
+    crate::pc::shell_open(url.as_str()).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,5 +370,21 @@ Dynamic Island #projeto", "append").unwrap(), "Criada: IA/Memória/Projetos/Ilha
         assert_eq!(memory_path("Projetos/Ilha"), "IA/Memória/Projetos/Ilha");
         assert_eq!(memory_path("IA/Memória/Perfil.md"), "IA/Memória/Perfil.md");
         assert_eq!(memory_path("/IA/Memória/Diário/2026-11-15"), "IA/Memória/Diário/2026-11-15");
+    }
+
+    #[test]
+    fn graph_resolves_links_by_name_and_keeps_ghosts() {
+        let vault = std::env::temp_dir().join("ilha-graph-test");
+        let _ = fs::remove_dir_all(&vault);
+        fs::create_dir_all(vault.join("IA/Memória/Projetos")).unwrap();
+        fs::write(vault.join("IA/Memória/Perfil.md"), "ver [[Navi]] e [[Ainda não existe]]").unwrap();
+        fs::write(vault.join("IA/Memória/Projetos/Navi.md"), "volta para [[Perfil]]").unwrap();
+        let g = graph_in(&vault);
+        assert_eq!(g.nodes.len(), 3);
+        assert!(g.links.contains(&("IA/Memória/Perfil".into(), "IA/Memória/Projetos/Navi".into())));
+        assert!(g.links.contains(&("IA/Memória/Projetos/Navi".into(), "IA/Memória/Perfil".into())));
+        assert!(g.nodes.iter().any(|n| n.id == "Ainda não existe" && !n.exists));
+        assert!(g.nodes.iter().filter(|n| n.exists).all(|n| n.memory));
+        let _ = fs::remove_dir_all(&vault);
     }
 }

@@ -112,6 +112,8 @@ pub fn run() {
             ai::ai_confirm,
             ai::open_action_log,
             claude_code::claude_sessions,
+            obsidian::memory_graph,
+            obsidian::memory_open,
             focus::focus_dnd_begin,
             focus::focus_dnd_end,
             voice::voice_listen,

@@ -21,7 +21,7 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_OUTPUT: usize = 6000;
 const EXECUTABLE: &[&str] = &["exe", "bat", "cmd", "com", "ps1", "vbs", "js", "msi", "scr", "lnk", "reg"];
 
-fn shell_open(target: &str) -> Result<String, String> {
+pub(crate) fn shell_open(target: &str) -> Result<String, String> {
     let result = unsafe { ShellExecuteW(None, &HSTRING::from("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL) };
     if result.0 as isize > 32 {
         Ok(format!("Aberto: {target}"))
