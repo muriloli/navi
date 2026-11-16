@@ -1,0 +1,251 @@
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion, type Transition } from "motion/react";
+import { Settings2, Timer } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { isModuleEnabled, useSettings, type Settings } from "../settings/store";
+import { modules } from "../modules";
+import type { IslandModule } from "../modules/types";
+import { useMedia } from "../modules/media/store";
+import { Artwork, Visualizer } from "../modules/media/parts";
+import { isActive, TimerCompact, useTimer } from "../modules/timer";
+import { dismissActivity, useActivities } from "./activities";
+import { islandState } from "./state";
+
+// Must match the main window size in tauri.conf.json.
+const WINDOW_WIDTH = 800;
+const COMPACT_HEIGHT = 34;
+const EXPANDED_WIDTH = 600;
+const HEADER_HEIGHT = 48;
+const DEFAULT_TAB_HEIGHT = 200;
+const HOVER_OPEN_DELAY_MS = 60;
+const HOVER_CLOSE_DELAY_MS = 240;
+
+const SPRING_OPEN: Transition = { type: "spring", visualDuration: 0.5, bounce: 0.3 };
+const SPRING_CLOSE: Transition = { type: "spring", visualDuration: 0.42, bounce: 0.2 };
+const INSTANT: Transition = { duration: 0.12 };
+const CONTENT_IN: Transition = { delay: 0.06, duration: 0.32, ease: [0.2, 0.8, 0.2, 1] };
+const CONTENT_OUT: Transition = { duration: 0.14, ease: "easeIn" };
+
+let modulesStarted = false;
+
+function useWindowSignals() {
+  const [hovered, setHovered] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+
+  useEffect(() => {
+    const unlisten = [
+      listen<boolean>("island://hover", ({ payload }) => {
+        setHovered(payload);
+        if (!payload) setPinned(false);
+      }),
+      listen<boolean>("island://fullscreen", ({ payload }) => setFullscreen(payload)),
+      listen("island://toggle", () => setPinned((p) => !p)),
+    ];
+    return () => unlisten.forEach((p) => p.then((off) => off()));
+  }, []);
+
+  return { hovered, fullscreen, pinned };
+}
+
+const hexToRgb = (hex: string) => {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+};
+
+function accentOf(settings: Settings, albumAccent: string | null) {
+  return settings.accentMode === "album" ? albumAccent : hexToRgb(settings.accentColor);
+}
+
+function Compact({ showMedia, showTimer }: { showMedia: boolean; showTimer: boolean }) {
+  return (
+    <div className="flex h-full items-center justify-between pl-[6px] pr-3">
+      <div>
+        {showMedia ? (
+          <Artwork size={22} radius={7} />
+        ) : showTimer ? (
+          <Timer size={16} className="ml-1 text-[#FF9F0A]" strokeWidth={2} />
+        ) : null}
+      </div>
+      {showTimer ? <TimerCompact /> : showMedia ? <Visualizer /> : null}
+    </div>
+  );
+}
+
+function Expanded({ tabs, tab, onSelect }: { tabs: IslandModule[]; tab: IslandModule; onSelect: (id: string) => void }) {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center gap-1 px-3" style={{ height: HEADER_HEIGHT }}>
+        {tabs.map((m) => {
+          const active = m.id === tab.id;
+          return (
+            <button
+              key={m.id}
+              onClick={() => onSelect(m.id)}
+              className="relative flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium"
+            >
+              {active && (
+                <motion.span
+                  layoutId="tab-highlight"
+                  className="absolute inset-0 rounded-full bg-white/[0.12]"
+                  transition={{ type: "spring", visualDuration: 0.35, bounce: 0.2 }}
+                />
+              )}
+              <m.icon size={15} strokeWidth={1.75} className="relative transition-opacity" style={{ opacity: active ? 1 : 0.5 }} />
+              <AnimatePresence initial={false}>
+                {active && (
+                  <motion.span
+                    className="relative overflow-hidden whitespace-nowrap"
+                    initial={{ opacity: 0, width: 0 }}
+                    animate={{ opacity: 1, width: "auto" }}
+                    exit={{ opacity: 0, width: 0 }}
+                    transition={{ type: "spring", visualDuration: 0.3, bounce: 0.15 }}
+                  >
+                    {m.label}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+          );
+        })}
+        <div className="flex-1" />
+        <button
+          onClick={() => invoke("open_settings")}
+          className="grid h-8 w-8 place-items-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+          aria-label="Configurações"
+        >
+          <Settings2 size={16} strokeWidth={1.75} />
+        </button>
+      </div>
+      <div className="relative flex-1">
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={tab.id}
+            className="absolute inset-x-0 top-0"
+            style={{ height: tab.height ?? DEFAULT_TAB_HEIGHT }}
+            initial={{ opacity: 0, filter: "blur(8px)", y: 6 }}
+            animate={{ opacity: 1, filter: "blur(0px)", y: 0, transition: CONTENT_IN }}
+            exit={{ opacity: 0, filter: "blur(8px)", y: -4, transition: CONTENT_OUT }}
+          >
+            <tab.Tab />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+export function Island() {
+  const settings = useSettings();
+  const media = useMedia();
+  const timer = useTimer();
+  const activities = useActivities();
+  const { hovered, fullscreen, pinned } = useWindowSignals();
+  const [expanded, setExpanded] = useState(false);
+  const [tabId, setTabId] = useState(modules[0].id);
+
+  useEffect(() => {
+    if (modulesStarted) return;
+    modulesStarted = true;
+    modules.forEach((m) => m.start?.());
+  }, []);
+
+  const wantsOpen = (hovered || pinned) && !fullscreen;
+  useEffect(() => {
+    const t = setTimeout(() => setExpanded(wantsOpen), wantsOpen ? HOVER_OPEN_DELAY_MS : HOVER_CLOSE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [wantsOpen]);
+  useEffect(() => islandState.set({ expanded }), [expanded]);
+
+  const activity = activities[0];
+  useEffect(() => {
+    if (!activity) return;
+    const t = setTimeout(() => dismissActivity(activity.id), activity.durationMs);
+    return () => clearTimeout(t);
+  }, [activity?.id, activity?.version]);
+
+  const tabs = modules.filter((m) => isModuleEnabled(settings, m.id));
+  const tab = tabs.find((m) => m.id === tabId) ?? tabs[0];
+  const showMedia = !!media.state?.isPlaying && isModuleEnabled(settings, "media");
+  const showTimer = isActive(timer) && isModuleEnabled(settings, "timer");
+
+  const mode = fullscreen ? "hidden" : expanded && tab ? "expanded" : activity ? "activity" : "compact";
+  const size =
+    mode === "expanded"
+      ? { w: EXPANDED_WIDTH, h: HEADER_HEIGHT + (tab.height ?? DEFAULT_TAB_HEIGHT) }
+      : mode === "activity"
+        ? { w: activity.width, h: activity.height }
+        : { w: showMedia || showTimer ? 252 : 136, h: COMPACT_HEIGHT };
+  const viewKey =
+    mode === "expanded" ? "expanded" : mode === "activity" ? activity.id : `compact-${+showMedia}${+showTimer}`;
+
+  const notch = settings.position === "notch";
+  const top = notch ? 0 : settings.offsetY;
+  const { scale } = settings;
+  const radius = mode === "expanded" ? 32 : Math.min(size.h / 2, 28);
+
+  useEffect(() => {
+    const rect =
+      mode === "hidden"
+        ? { x: 0, y: 0, width: 0, height: 0 }
+        : { x: (WINDOW_WIDTH - size.w * scale) / 2, y: top, width: size.w * scale, height: size.h * scale };
+    invoke("set_island_rect", { rect });
+  }, [mode, size.w, size.h, top, scale]);
+
+  const accent = accentOf(settings, media.accent);
+  const glow = accent && settings.glow > 0 && (showMedia || mode !== "compact") ? settings.glow : 0;
+  const glowColor = accent ?? "0 0 0";
+  const boxShadow = [
+    `0 0 ${12 + 26 * glow}px rgb(${glowColor} / ${glow ? 0.12 + 0.3 * glow : 0})`,
+    `0 10px 30px rgb(0 0 0 / ${mode === "expanded" ? 0.35 : 0})`,
+    "inset 0 0 0 0.5px rgb(255 255 255 / 0.07)",
+  ].join(", ");
+
+  const reduced = settings.reducedMotion;
+  const spring = reduced ? INSTANT : mode === "compact" || mode === "hidden" ? SPRING_CLOSE : SPRING_OPEN;
+
+  return (
+    <div className="pointer-events-none fixed inset-0">
+      <motion.div
+        className="pointer-events-auto absolute left-1/2 overflow-hidden bg-black"
+        style={{ top, x: "-50%", scale, transformOrigin: "50% 0%" }}
+        initial={{ width: COMPACT_HEIGHT, height: COMPACT_HEIGHT, borderRadius: COMPACT_HEIGHT / 2, opacity: 0 }}
+        animate={{
+          width: size.w,
+          height: size.h,
+          borderRadius: notch ? `0px 0px ${radius}px ${radius}px` : `${radius}px`,
+          y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
+          opacity: mode === "hidden" ? 0 : 1,
+          boxShadow,
+        }}
+        transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 } }}
+      >
+        <motion.div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: `radial-gradient(120% 90% at 12% 0%, rgb(${glowColor} / 0.22), transparent 62%)` }}
+          animate={{ opacity: mode === "expanded" && accent ? settings.glow : 0 }}
+          transition={{ duration: 0.6 }}
+        />
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={viewKey}
+            className="absolute left-1/2 top-0"
+            style={{ width: size.w, height: size.h, x: "-50%" }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, filter: "blur(10px)", scale: 0.94 }}
+            animate={{ opacity: 1, filter: "blur(0px)", scale: 1, transition: reduced ? INSTANT : CONTENT_IN }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, filter: "blur(10px)", scale: 0.96, transition: CONTENT_OUT }}
+          >
+            {mode === "expanded" ? (
+              <Expanded tabs={tabs} tab={tab} onSelect={setTabId} />
+            ) : mode === "activity" ? (
+              activity.content
+            ) : (
+              <Compact showMedia={showMedia} showTimer={showTimer} />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </motion.div>
+    </div>
+  );
+}

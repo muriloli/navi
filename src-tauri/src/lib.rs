@@ -21,17 +21,24 @@ pub(crate) fn com_init() {
     }
 }
 
+// Async: building a window inside a sync command can deadlock on Windows.
 #[tauri::command]
-fn open_settings(app: AppHandle) -> Result<(), String> {
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    show_settings(&app)
+}
+
+fn show_settings(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.unminimize();
         return window.set_focus().map_err(|e| e.to_string());
     }
-    WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("index.html#settings".into()))
+    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html#settings".into()))
         .title("Ilha — Configurações")
         .inner_size(760.0, 540.0)
         .min_inner_size(640.0, 460.0)
+        .center()
         .transparent(true)
+        .theme(Some(tauri::Theme::Dark))
         .effects(WindowEffectsConfig { effects: vec![Effect::Mica], ..Default::default() })
         .build()
         .map(|_| ())
@@ -46,7 +53,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&Menu::with_items(app, &[&settings, &quit])?)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "settings" => {
-                let _ = open_settings(app.clone());
+                let _ = show_settings(app);
             }
             "quit" => app.exit(0),
             _ => {}

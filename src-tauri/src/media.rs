@@ -146,12 +146,12 @@ fn watch(app: &AppHandle) -> windows::core::Result<()> {
         // Players often update the thumbnail a moment after the title, so the art is
         // re-read on every properties event and only bumped when the bytes differ.
         if let (Some(s), Change::Properties) = (&session, &change) {
-            if let Ok(bytes) = read_art(s) {
-                let mut art = ART.lock().unwrap();
-                if *art != bytes {
-                    *art = bytes;
-                    art_id += 1;
-                }
+            // A null thumbnail surfaces as an error; treat it as "no art" so the previous cover is cleared.
+            let bytes = read_art(s).unwrap_or_default();
+            let mut art = ART.lock().unwrap();
+            if *art != bytes {
+                *art = bytes;
+                art_id += 1;
             }
         }
 

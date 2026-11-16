@@ -1,0 +1,46 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { createStore } from "../lib/store";
+
+export interface Settings {
+  position: "floating" | "notch";
+  offsetY: number;
+  scale: number;
+  accentMode: "album" | "fixed";
+  accentColor: string;
+  glow: number;
+  reducedMotion: boolean;
+  modules: Record<string, boolean>;
+  shortcut: string;
+}
+
+export const defaultSettings: Settings = {
+  position: "floating",
+  offsetY: 8,
+  scale: 1,
+  accentMode: "album",
+  accentColor: "#0A84FF",
+  glow: 0.6,
+  reducedMotion: false,
+  modules: {},
+  shortcut: "Alt+Shift+Space",
+};
+
+const store = createStore<Settings>(defaultSettings);
+const set = (saved: Partial<Settings>) => store.set({ ...defaultSettings, ...saved });
+
+invoke<Partial<Settings>>("load_settings").then(set);
+listen<Partial<Settings>>("settings://changed", (e) => set(e.payload));
+
+export const useSettings = store.use;
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Applies locally right away; persists (and broadcasts to other windows) debounced. */
+export function updateSettings(patch: Partial<Settings>) {
+  store.set((s) => ({ ...s, ...patch }));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => invoke("save_settings", { settings: store.get() }), 250);
+}
+
+export const isModuleEnabled = (s: Settings, id: string) => s.modules[id] !== false;
