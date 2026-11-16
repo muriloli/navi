@@ -31,7 +31,7 @@ interface Chat {
   /** Bumped to ask the chat input to take focus. */
   focusTick: number;
   listening: boolean;
-  /** What the recognizer has heard so far, shown live in the input. */
+  /** Status shown in the input while listening ("Transcrevendo…"). */
   heard: string;
   voiceError: string;
 }
@@ -132,10 +132,10 @@ export async function listen() {
   stopSpeaking();
   store.set((s) => ({ ...s, listening: true, heard: "", voiceError: "" }));
   lockIsland(true);
-  const partial = new Channel<string>();
-  partial.onmessage = (heard) => store.set((s) => ({ ...s, heard }));
+  const status = new Channel<string>();
+  status.onmessage = () => store.set((s) => ({ ...s, heard: "Transcrevendo…" }));
   try {
-    const text = await invoke<string>("voice_listen", { onPartial: partial });
+    const text = await invoke<string>("voice_listen", { onStatus: status });
     store.set((s) => ({ ...s, listening: false, heard: "" }));
     if (text.trim()) send(text, true);
   } catch (err) {

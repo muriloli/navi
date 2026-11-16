@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
@@ -193,6 +193,41 @@ function McpStatus() {
   );
 }
 
+function WhisperRow() {
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    invoke<boolean>("voice_ready").then(setReady);
+  }, []);
+  const install = () => {
+    setError("");
+    setProgress(0);
+    const channel = new Channel<number>();
+    channel.onmessage = setProgress;
+    invoke("voice_install", { onProgress: channel })
+      .then(() => setReady(true))
+      .catch((e) => setError(String(e)))
+      .finally(() => setProgress(null));
+  };
+  return (
+    <Row
+      label="Reconhecimento de voz"
+      hint={error || (ready ? "Whisper local instalado: grátis e offline" : "Whisper local, roda no seu PC. Download único de ~500 MB.")}
+    >
+      {ready === false && (
+        <button
+          onClick={install}
+          disabled={progress !== null}
+          className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] tabular-nums hover:bg-white/[0.12] disabled:opacity-60"
+        >
+          {progress === null ? "Baixar" : `${progress}%`}
+        </button>
+      )}
+    </Row>
+  );
+}
+
 function VoiceRow() {
   const s = useSettings();
   const [voices, setVoices] = useState(ptVoices);
@@ -369,6 +404,7 @@ export function SettingsWindow() {
           <Row label="Atalho do chat" hint={shortcutHint(s.chatShortcut, "Abre a ilha direto na conversa")}>
             <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
           </Row>
+          <WhisperRow />
           <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
             <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
           </Row>

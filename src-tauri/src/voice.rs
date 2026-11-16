@@ -1,85 +1,246 @@
-//! Speech to text with the Windows recognizer (pt-BR dictation). Free and needs no API key;
-//! accuracy depends on "Online speech recognition" being on in Windows privacy settings.
+//! Speech to text with whisper.cpp running locally: free, offline and independent of the
+//! Windows speech service. The binary and model are downloaded once to `%APPDATA%\Ilha\whisper`.
+//! Audio comes from the default microphone through waveIn (16 kHz mono PCM).
 
-use std::sync::{Arc, Mutex};
+use futures_util::StreamExt;
+use std::io::Write;
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
-use windows::core::{Interface, HSTRING};
-use windows::Foundation::{IAsyncOperation, TimeSpan, TypedEventHandler};
-use windows::Globalization::Language;
-use windows::Media::SpeechRecognition::{
-    ISpeechRecognitionConstraint, SpeechRecognitionResult, SpeechRecognitionResultStatus, SpeechRecognitionScenario,
-    SpeechRecognitionTopicConstraint, SpeechRecognizer, SpeechRecognitionHypothesisGeneratedEventArgs,
+use windows::Win32::Media::Audio::{
+    waveInAddBuffer, waveInClose, waveInOpen, waveInPrepareHeader, waveInReset, waveInStart, waveInUnprepareHeader,
+    CALLBACK_NULL, HWAVEIN, WAVEFORMATEX, WAVEHDR, WAVE_FORMAT_PCM, WAVE_MAPPER, WHDR_DONE,
 };
 
-const LANGUAGE: &str = "pt-BR";
-const INITIAL_SILENCE: TimeSpan = TimeSpan { Duration: 60_000_000 };
-const END_SILENCE: TimeSpan = TimeSpan { Duration: 12_000_000 };
-const PRIVACY_NOT_ACCEPTED: i32 = 0x8004_5509_u32 as i32;
-const ACCESS_DENIED: i32 = 0x8007_0005_u32 as i32;
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const RATE: u32 = 16_000;
+const CHUNK_SAMPLES: usize = 1_600; // 100 ms
+const BUFFERS: usize = 4;
+const SPEECH_RMS: f32 = 0.02;
+const END_SILENCE: Duration = Duration::from_millis(1_400);
+const NO_SPEECH: Duration = Duration::from_secs(8);
+const MAX_LENGTH: Duration = Duration::from_secs(90);
 
-static CURRENT: Mutex<Option<IAsyncOperation<SpeechRecognitionResult>>> = Mutex::new(None);
+const BIN_URL: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip";
+const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin";
 
-fn explain(e: windows::core::Error) -> String {
-    match e.code().0 {
-        PRIVACY_NOT_ACCEPTED => "Ative o reconhecimento de fala online em Configurações do Windows → Privacidade e segurança → Fala.".into(),
-        ACCESS_DENIED => "Sem acesso ao microfone. Libere em Configurações do Windows → Privacidade e segurança → Microfone (inclusive para apps da área de trabalho).".into(),
-        _ => format!("Reconhecimento de fala falhou: {}", e.message()),
+static STOP: AtomicBool = AtomicBool::new(false);
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+fn dir() -> PathBuf {
+    crate::settings::data_dir().join("whisper")
+}
+
+fn cli() -> PathBuf {
+    dir().join(r"bin\Release\whisper-cli.exe")
+}
+
+fn model() -> PathBuf {
+    dir().join("ggml-small.bin")
+}
+
+fn rms(samples: &[i16]) -> f32 {
+    let sum: f64 = samples.iter().map(|&s| (s as f64 / 32768.0).powi(2)).sum();
+    (sum / samples.len().max(1) as f64).sqrt() as f32
+}
+
+/// Records until the speaker pauses, `voice_stop` is called, or nothing is said at all.
+fn record() -> Result<Vec<i16>, String> {
+    let format = WAVEFORMATEX {
+        wFormatTag: WAVE_FORMAT_PCM as u16,
+        nChannels: 1,
+        nSamplesPerSec: RATE,
+        nAvgBytesPerSec: RATE * 2,
+        nBlockAlign: 2,
+        wBitsPerSample: 16,
+        cbSize: 0,
+    };
+    let mut device = HWAVEIN::default();
+    if unsafe { waveInOpen(Some(&mut device), WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) } != 0 {
+        return Err("Não consegui abrir o microfone. Confira se ele está conectado e liberado em Privacidade → Microfone.".into());
     }
-}
+    let header_size = std::mem::size_of::<WAVEHDR>() as u32;
+    let mut buffers = vec![vec![0i16; CHUNK_SAMPLES]; BUFFERS];
+    let mut headers: Vec<WAVEHDR> = buffers
+        .iter_mut()
+        .map(|b| WAVEHDR { lpData: windows::core::PSTR(b.as_mut_ptr() as _), dwBufferLength: (CHUNK_SAMPLES * 2) as u32, ..Default::default() })
+        .collect();
+    unsafe {
+        for h in headers.iter_mut() {
+            waveInPrepareHeader(device, h, header_size);
+            waveInAddBuffer(device, h, header_size);
+        }
+        waveInStart(device);
+    }
 
-fn recognizer(partial: Channel<String>, last: Arc<Mutex<String>>) -> windows::core::Result<SpeechRecognizer> {
-    let recognizer = SpeechRecognizer::Create(&Language::CreateLanguage(&HSTRING::from(LANGUAGE))?)?;
-    let dictation = SpeechRecognitionTopicConstraint::Create(SpeechRecognitionScenario::Dictation, &HSTRING::from("ditado"))?;
-    recognizer.Constraints()?.Append(&dictation.cast::<ISpeechRecognitionConstraint>()?)?;
-    let timeouts = recognizer.Timeouts()?;
-    timeouts.SetInitialSilenceTimeout(INITIAL_SILENCE)?;
-    timeouts.SetEndSilenceTimeout(END_SILENCE)?;
-    recognizer.HypothesisGenerated(&TypedEventHandler::new(
-        move |_, args: &Option<SpeechRecognitionHypothesisGeneratedEventArgs>| {
-            if let Some(args) = args {
-                let text = args.Hypothesis()?.Text()?.to_string();
-                *last.lock().unwrap() = text.clone();
-                let _ = partial.send(text);
+    let started = Instant::now();
+    let mut audio = Vec::new();
+    let mut last_voice: Option<Instant> = None;
+    loop {
+        let mut idle = true;
+        for (h, b) in headers.iter_mut().zip(&buffers) {
+            if h.dwFlags & WHDR_DONE == 0 {
+                continue;
             }
-            Ok(())
-        },
-    ))?;
-    Ok(recognizer)
+            idle = false;
+            let chunk = &b[..h.dwBytesRecorded as usize / 2];
+            if rms(chunk) > SPEECH_RMS {
+                last_voice = Some(Instant::now());
+            }
+            audio.extend_from_slice(chunk);
+            h.dwFlags &= !WHDR_DONE;
+            unsafe { waveInAddBuffer(device, h, header_size) };
+        }
+        let done = STOP.load(Ordering::Relaxed)
+            || started.elapsed() > MAX_LENGTH
+            || match last_voice {
+                Some(t) => t.elapsed() > END_SILENCE,
+                None => started.elapsed() > NO_SPEECH,
+            };
+        if done {
+            break;
+        }
+        if idle {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    unsafe {
+        waveInReset(device);
+        for h in headers.iter_mut() {
+            waveInUnprepareHeader(device, h, header_size);
+        }
+        waveInClose(device);
+    }
+    Ok(if last_voice.is_some() { audio } else { Vec::new() })
 }
 
-/// Listens for one utterance (ends after a short silence) and returns the text.
-/// `voice_stop` ends it early, keeping what was heard so far.
+fn wav(samples: &[i16]) -> Vec<u8> {
+    let data_len = (samples.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&RATE.to_le_bytes());
+    out.extend_from_slice(&(RATE * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    samples.iter().for_each(|s| out.extend_from_slice(&s.to_le_bytes()));
+    out
+}
+
+fn transcribe(samples: &[i16]) -> Result<String, String> {
+    let path = std::env::temp_dir().join("navi-voz.wav");
+    std::fs::write(&path, wav(samples)).map_err(|e| e.to_string())?;
+    let threads = std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(4).to_string();
+    let output = Command::new(cli())
+        .args(["-m", &model().to_string_lossy(), "-f", &path.to_string_lossy(), "-l", "pt", "-nt", "-np", "-t", &threads])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Não consegui rodar o Whisper: {e}"))?;
+    let _ = std::fs::remove_file(&path);
+    if !output.status.success() {
+        return Err(format!("O Whisper falhou: {}", String::from_utf8_lossy(&output.stderr).lines().last().unwrap_or_default()));
+    }
+    let text = String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
+    // Whisper writes this for silence or noise instead of returning nothing.
+    Ok(if text.starts_with('[') && text.ends_with(']') { String::new() } else { text })
+}
+
+#[tauri::command]
+pub fn voice_ready() -> bool {
+    cli().exists() && model().exists()
+}
+
+/// Records one utterance and returns its text. `on_status` reports "transcrevendo" once
+/// recording ends, since local transcription takes a second or two.
 #[tauri::command(async)]
-pub fn voice_listen(on_partial: Channel<String>) -> Result<String, String> {
-    crate::com_init();
-    let last = Arc::new(Mutex::new(String::new()));
-    let recognizer = recognizer(on_partial, last.clone()).map_err(explain)?;
-    let compiled = recognizer.CompileConstraintsAsync().and_then(|op| op.get()).map_err(explain)?;
-    if compiled.Status().map_err(explain)? != SpeechRecognitionResultStatus::Success {
-        return Err("O reconhecimento de fala em português não está disponível. Instale o pacote de fala pt-BR em Configurações do Windows → Hora e idioma → Fala.".into());
+pub fn voice_listen(on_status: Channel<String>) -> Result<String, String> {
+    if !voice_ready() {
+        return Err("Baixe o reconhecimento de voz em Configurações → IA → Voz.".into());
     }
-    let operation = recognizer.RecognizeAsync().map_err(explain)?;
-    *CURRENT.lock().unwrap() = Some(operation.clone());
-    let result = operation.get();
-    CURRENT.lock().unwrap().take();
-    match result {
-        Ok(result) => match result.Status().map_err(explain)? {
-            SpeechRecognitionResultStatus::Success => Ok(result.Text().map_err(explain)?.to_string()),
-            SpeechRecognitionResultStatus::TimeoutExceeded | SpeechRecognitionResultStatus::UserCanceled => {
-                Ok(last.lock().unwrap().clone())
-            }
-            SpeechRecognitionResultStatus::MicrophoneUnavailable => Err("Nenhum microfone disponível.".into()),
-            SpeechRecognitionResultStatus::NetworkFailure => Err("Sem conexão para o reconhecimento de fala online.".into()),
-            status => Err(format!("Não entendi ({status:?}).")),
-        },
-        // Cancelled by voice_stop.
-        Err(_) => Ok(last.lock().unwrap().clone()),
+    STOP.store(false, Ordering::Relaxed);
+    let audio = record()?;
+    if audio.is_empty() {
+        return Ok(String::new());
     }
+    let _ = on_status.send("transcrevendo".into());
+    transcribe(&audio)
 }
 
 #[tauri::command]
 pub fn voice_stop() {
-    if let Some(operation) = CURRENT.lock().unwrap().take() {
-        let _ = operation.Cancel();
+    STOP.store(true, Ordering::Relaxed);
+}
+
+async fn download(url: &str, to: &PathBuf, progress: &Channel<u32>, weight: (u32, u32)) -> Result<(), String> {
+    let response = reqwest::get(url).await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
+    let total = response.content_length().unwrap_or(0).max(1);
+    let part = to.with_extension("part");
+    let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+    let mut done = 0u64;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        done += chunk.len() as u64;
+        let _ = progress.send(weight.0 + (done * weight.1 as u64 / total) as u32);
+    }
+    drop(file);
+    std::fs::rename(&part, to).map_err(|e| e.to_string())
+}
+
+/// Downloads whisper.cpp and the model. `on_progress` gets 0–100.
+#[tauri::command]
+pub async fn voice_install(on_progress: Channel<u32>) -> Result<(), String> {
+    if INSTALLING.swap(true, Ordering::Relaxed) {
+        return Err("O download já está em andamento.".into());
+    }
+    let result = async {
+        std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
+        if !cli().exists() {
+            let zip = dir().join("whisper-bin-x64.zip");
+            download(BIN_URL, &zip, &on_progress, (0, 3)).await?;
+            let dest = dir().join("bin");
+            crate::pc::powershell(
+                "Expand-Archive -LiteralPath $env:ILHA_ZIP -DestinationPath $env:ILHA_DEST -Force",
+                &[("ILHA_ZIP", &zip.to_string_lossy()), ("ILHA_DEST", &dest.to_string_lossy())],
+            )?;
+            let _ = std::fs::remove_file(&zip);
+        }
+        if !model().exists() {
+            download(MODEL_URL, &model(), &on_progress, (3, 97)).await?;
+        }
+        let _ = on_progress.send(100);
+        Ok(())
+    }
+    .await;
+    INSTALLING.store(false, Ordering::Relaxed);
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wav_header_matches_data() {
+        let bytes = wav(&[0, 1000, -1000]);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 6);
+        assert_eq!(bytes.len(), 44 + 6);
+    }
+
+    #[test]
+    fn silence_is_quiet() {
+        assert!(rms(&[0; 1600]) < SPEECH_RMS);
+        assert!(rms(&[8000; 1600]) > SPEECH_RMS);
     }
 }

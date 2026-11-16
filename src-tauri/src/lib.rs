@@ -116,6 +116,8 @@ pub fn run() {
             focus::focus_dnd_end,
             voice::voice_listen,
             voice::voice_stop,
+            voice::voice_ready,
+            voice::voice_install,
             mcp::mcp_status,
         ])
         .setup(|app| {
