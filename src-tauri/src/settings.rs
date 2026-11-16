@@ -48,6 +48,7 @@ pub fn save_settings(app: AppHandle, settings: Value) -> Result<(), String> {
     })?;
 
     crate::shortcut::apply(&app, &settings);
+    crate::wake::apply(&app, &settings);
     let _ = app.emit("settings://changed", &settings);
     Ok(())
 }

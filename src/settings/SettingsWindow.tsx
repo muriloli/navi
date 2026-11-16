@@ -618,6 +618,9 @@ export function SettingsWindow() {
           <Row label="Enviar quando eu parar de falar" hint="Desligado, a gravação só termina quando você clica no microfone de novo">
             <Toggle checked={s.voiceAutoStop} onChange={(voiceAutoStop) => updateSettings({ voiceAutoStop })} />
           </Row>
+          <Row label="Ativar com “Hey Navi”" hint="Fica escutando “Hey Navi” ou “OK Navi” (reconhecimento do Windows, local) e abre a IA já ouvindo">
+            <Toggle checked={s.wakeWord} onChange={(wakeWord) => updateSettings({ wakeWord })} />
+          </Row>
           <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
             <button
               onClick={() => invoke("open_action_log")}

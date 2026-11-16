@@ -7,7 +7,7 @@ import type { IslandModule } from "../types";
 import { showActivity } from "../../island/activities";
 import { islandState } from "../../island/state";
 import { useSettings } from "../../settings/store";
-import { answer, cancel, hasApiKey, listen as listenVoice, onReplyDone, requestFocus, reset, send, useChat, type ChatMessage } from "./store";
+import { answer, cancel, hasApiKey, listen as listenVoice, onReplyDone, requestFocus, reset, send, useChat, wake, type ChatMessage } from "./store";
 
 const prettyShortcut = (s: string) => s.replace(/Key|Digit/g, "").replace("Space", "Espaço").split("+").join(" + ");
 
@@ -268,6 +268,7 @@ export const aiModule: IslandModule = {
   start() {
     listen("island://chat", requestFocus);
     listen("island://voice", listenVoice);
+    listen("voice://wake", wake);
     listen<ClaudeDone>("claude://done", (e) =>
       showActivity({ id: `claude:${e.payload.id}`, width: 420, height: 64, durationMs: 8000, content: <ClaudeCodeActivity done={e.payload} /> }),
     );

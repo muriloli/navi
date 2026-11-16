@@ -114,6 +114,11 @@ export const hasApiKey = () => invoke<boolean>("has_secret", { name: "anthropic_
 
 const lockIsland = (locked: boolean) => islandState.set((s) => ({ ...s, locked, ...(locked ? { tab: "ai", pinned: true } : {}) }));
 
+/** Wake phrase: starts listening unless the chat is already listening or answering. */
+export function wake() {
+  if (!store.get().listening && !store.get().busy) listen();
+}
+
 /** Toggles listening: the first call starts, a second one ends early and sends what was heard. */
 export async function listen() {
   if (store.get().listening) {

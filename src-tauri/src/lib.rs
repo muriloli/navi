@@ -18,6 +18,7 @@ mod shortcut;
 mod spotify;
 mod system;
 mod voice;
+mod wake;
 mod worklog;
 
 use tauri::menu::{Menu, MenuItem};
@@ -146,6 +147,7 @@ pub fn run() {
             let handle = app.handle();
             build_tray(handle)?;
             shortcut::apply(handle, &settings::read());
+            wake::apply(handle, &settings::read());
             island::start(handle);
             media::start(handle);
             audio::start(handle);
