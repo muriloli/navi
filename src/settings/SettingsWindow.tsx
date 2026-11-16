@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Keyboard, Palette, Power, Puzzle, Sparkles } from "lucide-react";
+import { Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -123,6 +123,72 @@ function ApiKeyField() {
         </div>
       )}
     </Row>
+  );
+}
+
+const TOOL_MODULES = [
+  { id: "memory", label: "Memória (Obsidian)" },
+  { id: "pc", label: "Controle do PC", hint: "Apps, janelas, volume; PowerShell e arquivos pedem confirmação" },
+  { id: "claudeCode", label: "Claude Code", hint: "Listar sessões e enviar prompts para elas" },
+  { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
+];
+
+/** Edits an object setting as JSON; saves only when it parses. */
+function JsonField({ value, onChange, placeholder }: { value: object; onChange: (v: Record<string, never>) => void; placeholder: string }) {
+  const [text, setText] = useState(() => (Object.keys(value).length ? JSON.stringify(value, null, 2) : ""));
+  const [error, setError] = useState("");
+  const commit = () => {
+    try {
+      const parsed = text.trim() ? JSON.parse(text) : {};
+      if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) throw new Error("Precisa ser um objeto { }");
+      setError("");
+      onChange(parsed);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1 px-4 pb-3">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        placeholder={placeholder}
+        spellCheck={false}
+        rows={5}
+        className={`resize-y font-mono text-[12px] ${inputClass}`}
+      />
+      {error && <div className="text-[12px] text-[#FF6961]">JSON inválido: {error}</div>}
+    </div>
+  );
+}
+
+function McpStatus() {
+  const [status, setStatus] = useState<{ name: string; ok: boolean; detail: string }[] | null>(null);
+  const refresh = () => {
+    setStatus(null);
+    invoke<{ name: string; ok: boolean; detail: string }[]>("mcp_status").then(setStatus);
+  };
+  useEffect(refresh, []);
+  return (
+    <div className="flex flex-col gap-1 px-4 pb-3 text-[12px]">
+      {status === null ? (
+        <span className="text-white/45">Conectando aos servidores…</span>
+      ) : status.length === 0 ? (
+        <span className="text-white/45">Nenhum servidor configurado.</span>
+      ) : (
+        status.map((s) => (
+          <div key={s.name} className="flex gap-2">
+            <span className={s.ok ? "text-[#30D158]" : "text-[#FF6961]"}>●</span>
+            <span className="font-medium">{s.name}</span>
+            <span className="truncate text-white/45">{s.detail}</span>
+          </div>
+        ))
+      )}
+      <button onClick={refresh} className="self-start text-white/55 underline-offset-2 hover:underline">
+        Atualizar
+      </button>
+    </div>
   );
 }
 
@@ -274,6 +340,49 @@ export function SettingsWindow() {
               Abrir
             </button>
           </Row>
+        </Section>
+
+        <Section icon={Wrench} title="Ferramentas da IA">
+          {TOOL_MODULES.map((m) => (
+            <Row key={m.id} label={m.label} hint={m.hint}>
+              <Toggle
+                checked={isModuleEnabled(s, m.id)}
+                onChange={(on) => updateSettings({ modules: { ...s.modules, [m.id]: on } })}
+              />
+            </Row>
+          ))}
+          <Row label="Permissões do Claude Code" hint="O que as sessões podem fazer sozinhas ao receber um prompt da ilha">
+            <Segmented
+              value={s.claudeCodePermissionMode}
+              options={[
+                { value: "plan", label: "Só planejar" },
+                { value: "default", label: "Só ler" },
+                { value: "acceptEdits", label: "Editar arquivos" },
+              ]}
+              onChange={(claudeCodePermissionMode) => updateSettings({ claudeCodePermissionMode })}
+            />
+          </Row>
+          <Row label="Apps" hint="Apelidos para open_app: nome → caminho, URL ou atalho" children={null} />
+          <JsonField
+            value={s.apps}
+            onChange={(apps) => updateSettings({ apps })}
+            placeholder={`{
+  "softexpert": "https://suaempresa.softexpert.com",
+  "projetos": "C:\\Users\\você\\Projetos"
+}`}
+          />
+          <Row label="Servidores MCP" hint="Mesmo formato do Claude Desktop" children={null} />
+          <JsonField
+            value={s.mcpServers}
+            onChange={(mcpServers) => updateSettings({ mcpServers })}
+            placeholder={`{
+  "filesystem": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\você"]
+  }
+}`}
+          />
+          <McpStatus />
         </Section>
 
         <Section icon={Power} title="Sistema">

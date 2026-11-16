@@ -17,6 +17,9 @@ export interface Settings {
   aiModel: string;
   aiEffort: "low" | "medium" | "high";
   vaultPath: string;
+  apps: Record<string, string>;
+  mcpServers: Record<string, unknown>;
+  claudeCodePermissionMode: "default" | "acceptEdits" | "plan";
 }
 
 export const defaultSettings: Settings = {
@@ -34,6 +37,9 @@ export const defaultSettings: Settings = {
   aiModel: "claude-opus-5-5",
   aiEffort: "medium",
   vaultPath: "",
+  apps: {},
+  mcpServers: {},
+  claudeCodePermissionMode: "acceptEdits",
 };
 
 const store = createStore<Settings>(defaultSettings);

@@ -69,7 +69,7 @@ fn system_prompt() -> String {
             "Memória: indisponível ({e}). Se o usuário pedir para lembrar de algo, explique que é preciso escolher o cofre do Obsidian em Configurações → IA."
         ),
     };
-    format!("{BASE_PROMPT}\n\n{memory}\n\n{today}")
+    format!("{BASE_PROMPT}\n\n{memory}\n\n{TOOLS_PROMPT}\n\n{today}")
 }
 
 async fn run(text: String, events: Channel<AiEvent>) -> Result<(), String> {

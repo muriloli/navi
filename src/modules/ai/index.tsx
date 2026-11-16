@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, KeyRound, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, KeyRound, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { IslandModule } from "../types";
@@ -221,6 +221,24 @@ function ReplyActivity({ text }: { text: string }) {
   );
 }
 
+type ClaudeDone = { id: string; title: string; ok: boolean; text: string };
+
+function ClaudeCodeActivity({ done }: { done: ClaudeDone }) {
+  return (
+    <div className="flex h-full items-center gap-3 px-4">
+      <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${done.ok ? "bg-[#D97757]/25 text-[#D97757]" : "bg-[#FF6961]/20 text-[#FF6961]"}`}>
+        <SquareTerminal size={17} strokeWidth={1.75} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13.5px] font-semibold leading-tight">
+          {done.ok ? "Claude Code terminou" : "Claude Code falhou"} · {done.title}
+        </div>
+        <div className="truncate text-[12.5px] text-white/55">{done.text.replace(/\s+/g, " ").replace(/\*\*|`/g, "")}</div>
+      </div>
+    </div>
+  );
+}
+
 export const aiModule: IslandModule = {
   id: "ai",
   label: "IA",
@@ -229,6 +247,9 @@ export const aiModule: IslandModule = {
   height: 330,
   start() {
     listen("island://chat", requestFocus);
+    listen<ClaudeDone>("claude://done", (e) =>
+      showActivity({ id: `claude:${e.payload.id}`, width: 420, height: 64, durationMs: 8000, content: <ClaudeCodeActivity done={e.payload} /> }),
+    );
     onReplyDone((text) => {
       if (text) showActivity({ id: "ai:done", width: 380, height: 64, durationMs: 5000, content: <ReplyActivity text={text} /> });
     });
