@@ -42,6 +42,9 @@ pub enum AiEvent {
 }
 
 static HISTORY: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+/// Built once per conversation: thinking blocks are bound to the system prompt they were made
+/// with, so a changed prompt (new profile, vault, date) would make the API reject the history.
+static SYSTEM: Mutex<Option<String>> = Mutex::new(None);
 static RUNNING: Mutex<Option<AbortHandle>> = Mutex::new(None);
 
 const WEEKDAYS: [&str; 7] = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -76,7 +79,7 @@ async fn run(text: String, events: Channel<AiEvent>) -> Result<(), String> {
         settings::get_str(&settings, "aiModel").unwrap_or(DEFAULT_MODEL).to_owned(),
         settings::get_str(&settings, "aiEffort").unwrap_or(DEFAULT_EFFORT).to_owned(),
     );
-    let system = system_prompt();
+    let system = SYSTEM.lock().unwrap().get_or_insert_with(system_prompt).clone();
     let specs = tools::specs();
 
     // Work on a copy: a failed or cancelled request leaves the saved conversation untouched.
@@ -139,6 +142,7 @@ pub fn ai_cancel() {
 pub fn ai_reset() {
     ai_cancel();
     HISTORY.lock().unwrap().clear();
+    SYSTEM.lock().unwrap().take();
 }
 
 #[tauri::command]
