@@ -74,6 +74,7 @@ pub fn run() {
         .plugin(shortcut::plugin())
         .invoke_handler(tauri::generate_handler![
             open_settings,
+            shortcut::shortcut_conflicts,
             island::set_island_rect,
             island::is_backdrop_dark,
             settings::load_settings,

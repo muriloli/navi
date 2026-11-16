@@ -30,7 +30,7 @@ npx tauri build
 
 - **Hover** na pílula expande; tirar o mouse recolhe.
 - **Atalho global** (padrão `Alt+Shift+Space`) abre e fecha a ilha.
-- **Chat com o Claude**: aba IA, ou `Ctrl+Alt+Space` de qualquer lugar. Enter envia, Shift+Enter quebra
+- **Chat com o Claude**: aba IA, ou `Alt+Shift+C` de qualquer lugar. Enter envia, Shift+Enter quebra
   linha, Esc fecha.
 - **Configurações**: ícone de engrenagem na ilha expandida ou no menu da bandeja.
   Posição (flutuante/notch), distância do topo, tamanho, cor de destaque (capa do álbum ou fixa),

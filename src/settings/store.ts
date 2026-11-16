@@ -30,7 +30,7 @@ export const defaultSettings: Settings = {
   adaptiveColor: true,
   modules: {},
   shortcut: "Alt+Shift+Space",
-  chatShortcut: "Ctrl+Alt+Space",
+  chatShortcut: "Alt+Shift+KeyC",
   aiModel: "claude-opus-5-5",
   aiEffort: "medium",
   vaultPath: "",

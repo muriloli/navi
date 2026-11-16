@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Keyboard, Palette, Power, Puzzle, Sparkles } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
@@ -128,10 +129,17 @@ function ApiKeyField() {
 export function SettingsWindow() {
   const s = useSettings();
   const [autostart, setAutostart] = useState(false);
+  const [conflicts, setConflicts] = useState<string[]>([]);
 
   useEffect(() => {
     invoke<boolean>("get_autostart").then(setAutostart).catch(() => {});
+    const refresh = () => invoke<string[]>("shortcut_conflicts").then(setConflicts);
+    refresh();
+    const unlisten = listen("settings://changed", refresh);
+    return () => void unlisten.then((off) => off());
   }, []);
+  const shortcutHint = (combo: string, hint: string) =>
+    conflicts.includes(combo) ? "Em uso por outro programa. Escolha outra combinação." : hint;
 
   return (
     <div className="h-full overflow-y-auto text-white [scrollbar-width:thin]">
@@ -217,7 +225,7 @@ export function SettingsWindow() {
         </Section>
 
         <Section icon={Keyboard} title="Atalho">
-          <Row label="Abrir e fechar a ilha" hint="Clique e pressione a combinação. Esc cancela.">
+          <Row label="Abrir e fechar a ilha" hint={shortcutHint(s.shortcut, "Clique e pressione a combinação. Esc cancela.")}>
             <ShortcutRecorder value={s.shortcut} onChange={(shortcut) => updateSettings({ shortcut })} />
           </Row>
         </Section>
@@ -255,7 +263,7 @@ export function SettingsWindow() {
               className={`w-64 ${inputClass}`}
             />
           </Row>
-          <Row label="Atalho do chat" hint="Abre a ilha direto na conversa">
+          <Row label="Atalho do chat" hint={shortcutHint(s.chatShortcut, "Abre a ilha direto na conversa")}>
             <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
           </Row>
           <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
