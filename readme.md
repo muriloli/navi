@@ -1,160 +1,123 @@
-<div align="center">
-  <img src="public/pillar.svg" alt="PILLAR — Dynamic Island for Windows logo" width="110" height="110">
+# Ilha — Dynamic Island para Windows
 
-  <h1>PILLAR — Dynamic Island for Windows</h1>
+Uma pílula preta no topo da tela que se transforma com física de mola: compacta quando ociosa,
+expandida no hover e com Live Activities para eventos rápidos (troca de música, volume,
+notificações, fim do timer).
 
-  <p><strong>A free, open-source Dynamic Island for Windows 10 &amp; 11.</strong><br/>
-  Media controls, focus timers, live notifications, system stats, a per-app volume mixer,
-  and a private AI assistant — in one sleek, always-on-top pill at the top of your screen.</p>
+Feita com Tauri 2 + React 18 + TypeScript + Tailwind + Rust. Baseada no
+[Pillar](https://github.com/warpirate/pillar-dynamic-island-for-windows) (MIT).
 
-  <p>
-    <a href="https://github.com/warpirate/pillar-dynamic-island-for-windows/releases/latest"><img alt="Download latest release" src="https://img.shields.io/github/v/release/warpirate/pillar-dynamic-island-for-windows?label=download&style=for-the-badge&color=ff2d4f"></a>
-  </p>
+## Rodar
 
-  <p>
-    <a href="https://github.com/warpirate/pillar-dynamic-island-for-windows/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/warpirate/pillar-dynamic-island-for-windows/total?color=ff2d4f"></a>
-    <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
-    <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6">
-    <a href="https://tauri.app/"><img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2.0+-24C8DB.svg"></a>
-    <a href="https://react.dev/"><img alt="React 18" src="https://img.shields.io/badge/React-18+-61DAFB.svg"></a>
-    <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-backend-DEA584.svg">
-  </p>
-
-  <p>
-    <a href="https://pillar-dynamic-island.vercel.app"><strong>🌐 Website</strong></a> ·
-    <a href="https://github.com/warpirate/pillar-dynamic-island-for-windows/releases/latest"><strong>⬇️ Download</strong></a> ·
-    <a href="#-features"><strong>Features</strong></a> ·
-    <a href="#-build-from-source"><strong>Build from source</strong></a>
-  </p>
-</div>
-
----
-
-**PILLAR** brings Apple's **Dynamic Island** experience to **Windows**. It's a borderless, transparent,
-always-on-top overlay that sits at the top-center of your screen and stays invisible until you need it —
-**hover to peek, click to expand**. Inside the pill: now-playing media controls, Pomodoro focus timers,
-real-time Windows notifications, CPU/RAM system stats, system &amp; per-app volume, brightness, battery,
-a context-aware **AI assistant (Prism)**, and a lightweight tasks/notes/agenda tab. Built with
-**Tauri 2 + React + Rust** for a tiny (~3 MB), fast, low-resource desktop app.
-
-> Looking for a **Dynamic Island for Windows 11**, a **Windows menu bar / notch overlay**, or a
-> **media + notification widget for Windows**? That's PILLAR.
-
-## ⬇️ Download
-
-Grab the latest installer from **[GitHub Releases](https://github.com/warpirate/pillar-dynamic-island-for-windows/releases/latest)**:
-
-- **`PILLAR_x.y.z_x64-setup.exe`** — recommended installer (NSIS)
-- **`PILLAR_x.y.z_x64_en-US.msi`** — MSI installer (managed/enterprise installs)
-
-Windows 10/11, 64-bit. The build is unsigned open-source — if SmartScreen appears, choose
-**More info → Run anyway**. No account, no telemetry.
-
-## ✨ Features
-
-- 🎵 **Media controls** — play/pause, skip, scrub any app's audio via Windows SMTC; album art tints the pill
-- ⏱️ **Focus timers** — Pomodoro-style timers with a progress ring and a desktop alert on completion
-- 🔔 **Notifications** — live toast notifications that fold into the pill, with a clearable history
-- 🔊 **Volume &amp; per-app mixer** — system volume, per-application volume, output-device switching
-- 🖥️ **System monitor** — live CPU and RAM usage, right in the Settings tab
-- 🔆 **Brightness &amp; battery** — quick brightness control and battery status at a glance
-- 🤖 **Prism AI** — a private assistant that knows **which app you're in** (active app name + window title only — never your content, no screenshots) and can run actions
-- ✅ **Productivity** — quick tasks, notes, and an agenda, stored locally
-- ♿ **Accessible** — full keyboard navigation, screen-reader announcements, reduced-motion support
-- ⚡ **Lightweight** — ~3 MB, Rust backend, adaptive polling that sleeps when idle; near-zero CPU when idle
-- 🪟 **Native feel** — borderless, transparent, always-on-top, hidden from taskbar &amp; Alt+Tab, DPI-aware, hides during fullscreen apps/games
-
-## 🖼️ Screenshots
-
-See the live, interactive preview on the **[website »](https://pillar-dynamic-island.vercel.app)**.
-
-<!-- Add real screenshots/GIFs here, e.g.:
-<div align="center">
-  <img src="docs/screenshot-media.png" alt="PILLAR media controls" width="420">
-  <img src="docs/screenshot-ai.png" alt="PILLAR Prism AI" width="420">
-</div>
--->
-
-## 🛠️ Tech stack
-
-- **Frontend:** React 18, TypeScript, Tailwind CSS, Motion (Framer Motion)
-- **Backend:** Tauri 2 (Rust) — Win32 / WinRT for media, audio, notifications, system stats
-- **Build:** Vite
-
-## 🚀 Build from source
-
-### Prerequisites
-
-- Windows 10/11
-- [Node.js](https://nodejs.org/) 18+
-- [Rust](https://rustup.rs/) (for the Tauri backend)
-
-### Steps
+Pré-requisitos: Node 20+, Rust (toolchain MSVC) e Visual Studio Build Tools com C++.
 
 ```bash
-# 1. Clone
-git clone https://github.com/warpirate/pillar-dynamic-island-for-windows.git
-cd pillar-dynamic-island-for-windows
-
-# 2. Install dependencies
 npm install
-
-# 3. Run in development
-npm run tauri dev
-
-# 4. Build a production installer
-npm run tauri build
+npx tauri dev
 ```
 
-The installers are written to `src-tauri/target/release/bundle/` (`nsis/` and `msi/`).
+> Se o projeto estiver num caminho muito longo, o linker do MSVC falha com `LNK1104`.
+> Nesse caso, aponte o diretório de build para um caminho curto:
+> `set CARGO_TARGET_DIR=C:\Users\<você>\.cache\ilha-target`
 
-### Prism AI (Groq) setup
+Build de release (instalador em `src-tauri/target/release/bundle`):
 
-Prism uses the Groq API from the Tauri backend. The key is read at **runtime only** — it is never
-baked into the `.exe`, so set it in the same terminal (or environment) you run the app from:
-
-```powershell
-$env:GROQ_API_KEY = "your_groq_api_key_here"
-npm run tauri dev
+```bash
+npx tauri build
 ```
 
-If the key is missing, Prism shows: *"GROQ_API_KEY is not set. Set it before running PILLAR."*
+## Usar
 
-## 📁 Project structure
+- **Hover** na pílula expande; tirar o mouse recolhe.
+- **Atalho global** (padrão `Alt+Shift+Space`) abre e fecha a ilha.
+- **Configurações**: ícone de engrenagem na ilha expandida ou no menu da bandeja.
+  Posição (flutuante/notch), distância do topo, tamanho, cor de destaque (capa do álbum ou fixa),
+  intensidade do brilho, reduzir movimento, módulos ativos, atalho e iniciar com o Windows.
+  As configurações ficam em `%APPDATA%\Ilha\settings.json`.
+
+## Como funciona
+
+**Janela.** Uma janela transparente de tamanho fixo (800×560) no topo central que **nunca é
+redimensionada**, para que as animações de mola nunca sejam cortadas. Ela ignora o mouse por
+padrão (click-through). Uma thread em Rust lê a posição do cursor a 60 Hz e compara com o
+retângulo da pílula, informado pelo frontend; só quando o cursor está sobre a pílula a janela
+passa a receber cliques (`src-tauri/src/island.rs`).
+
+**Morph.** Um único `motion.div` preto anima `width`, `height` e `borderRadius` com mola
+(`visualDuration` + `bounce`). O conteúdo de cada estado é desenhado no tamanho final e
+revelado pela pílula enquanto ela cresce, com fade + blur na troca (`src/island/Island.tsx`).
+
+**Mídia.** Via Windows SMTC (funciona com Spotify e qualquer player que apareça no controle de
+mídia do Windows), orientada a eventos: o Rust só emite `media://state` quando algo muda. A
+capa vai para o frontend como bytes; a cor dominante é extraída num canvas
+(`src-tauri/src/media.rs`, `src/modules/media/store.ts`).
 
 ```
-pillar-dynamic-island-for-windows/
-├── src/                 # React frontend
-│   ├── components/      # Pill UI + modules (media, timer, notifications, AI, system monitor…)
-│   ├── hooks/           # Custom React hooks (media, volume, notifications, system stats…)
-│   ├── lib/             # Tauri bridge, Prism context, productivity store
-│   └── App.tsx
-├── src-tauri/           # Tauri Rust backend
-├── website/             # Landing page (deployed to Vercel)
-└── public/              # Static assets
+src/
+  island/        Island.tsx (pílula e estados), activities.ts (fila de Live Activities)
+  modules/       um diretório por módulo + index.ts (registro)
+  settings/      store.ts (configurações compartilhadas), SettingsWindow.tsx
+  lib/           store mínima, componentes de UI
+src-tauri/src/
+  island.rs      posicionamento, hit-test do cursor, detecção de tela cheia
+  media.rs       SMTC
+  audio.rs       volume do sistema
+  system.rs      CPU/RAM, bateria, brilho, autostart
+  notifications.rs, settings.rs, shortcut.rs
 ```
 
-## 🤝 Contributing
+## Criar um módulo
 
-Contributions are welcome — open an issue or a pull request.
+1. Crie `src/modules/<nome>/index.tsx` exportando um `IslandModule`:
 
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes
-4. Push and open a Pull Request
+```tsx
+import { Star } from "lucide-react";
+import type { IslandModule } from "../types";
+import { showActivity } from "../../island/activities";
 
-## 📝 License
+function ExemploTab() {
+  return <div className="grid h-full place-items-center text-white/60">Olá da ilha</div>;
+}
 
-MIT — see [LICENSE](LICENSE).
+export const exemploModule: IslandModule = {
+  id: "exemplo",
+  label: "Exemplo",
+  icon: Star,
+  Tab: ExemploTab,
+  height: 160, // altura da aba; a ilha faz o morph entre abas de alturas diferentes
+  start() {
+    // roda uma vez na janela da ilha: listeners, polling, etc.
+    setTimeout(
+      () => showActivity({ id: "exemplo", width: 260, height: 44, durationMs: 3000, content: <span>Oi!</span> }),
+      5000,
+    );
+  },
+};
+```
 
-## 🙏 Acknowledgments
+2. Adicione-o à lista em `src/modules/index.ts`. Ele aparece como aba na ilha e com um
+   interruptor em Configurações → Módulos.
 
-- Inspired by Apple's **Dynamic Island** design
-- Built with [Tauri](https://tauri.app/) · animations by [Motion](https://motion.dev/)
+3. Se precisar de algo nativo, crie um `#[tauri::command]` num arquivo em `src-tauri/src/`,
+   registre-o em `generate_handler!` no `lib.rs` e chame com `invoke` no frontend.
+   Para eventos contínuos, emita do Rust com `app.emit("modulo://evento", payload)` e
+   escute com `listen` no `start()`.
 
----
+## Roadmap
 
-<div align="center">
-  <sub><strong>PILLAR</strong> — a Dynamic Island for Windows 10 &amp; 11. Free &amp; open source.</sub><br/>
-  <a href="https://pillar-dynamic-island.vercel.app">pillar-dynamic-island.vercel.app</a>
-</div>
+- [x] Fase 1 — redesign da ilha, morph com mola, estados, Live Activities, música via SMTC, configurações
+- [ ] Fase 2 — chat com Claude (streaming + tool calling) e memória no Obsidian
+- [ ] Fase 3 — tool registry, permissões e log, cliente MCP, controle do PC
+- [ ] Fase 4 — integrações (Claude Code, Slack, SoftExpert…)
+
+## Limitações conhecidas
+
+- **Notificações**: o Windows normalmente só libera o acesso às notificações para apps
+  empacotados (MSIX); em builds de desenvolvimento o acesso costuma ser negado.
+- **Capa do álbum**: depende do player. Spotify e navegadores enviam; o Media Player do
+  Windows não envia capa de arquivos locais.
+- **Visualizador**: é animado, não reage ao áudio real.
+
+## Licença
+
+MIT. Mantém o aviso de copyright original do Pillar em [LICENSE](LICENSE).
