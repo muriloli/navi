@@ -26,6 +26,10 @@ export interface Settings {
   googleClientId: string;
   googleAccounts: string[];
   gmailMuted: string[];
+  spotifyClientId: string;
+  spotifyUser: string;
+  musicByApp: Record<string, string>;
+  spotifyTasteMonth: string;
 }
 
 export const defaultSettings: Settings = {
@@ -52,6 +56,10 @@ export const defaultSettings: Settings = {
   googleClientId: "",
   googleAccounts: [],
   gmailMuted: [],
+  spotifyClientId: "",
+  spotifyUser: "",
+  musicByApp: {},
+  spotifyTasteMonth: "",
 };
 
 const store = createStore<Settings>(defaultSettings);

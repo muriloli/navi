@@ -24,7 +24,7 @@ pub struct MediaState {
     artist: String,
     album: String,
     app: String,
-    is_playing: bool,
+    pub(crate) is_playing: bool,
     position_ms: u64,
     duration_ms: u64,
     /// Unix ms at which `position_ms` was sampled; the UI extrapolates from here.

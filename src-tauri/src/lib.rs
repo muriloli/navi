@@ -8,12 +8,14 @@ mod island;
 mod mcp;
 mod media;
 mod notifications;
+mod oauth;
 mod obsidian;
 mod pc;
 mod rgb;
 mod secrets;
 mod settings;
 mod shortcut;
+mod spotify;
 mod system;
 mod voice;
 mod worklog;
@@ -120,6 +122,15 @@ pub fn run() {
             google::google_disconnect,
             google::calendar_upcoming,
             gmail::gmail_new,
+            spotify::spotify_connect,
+            spotify::spotify_disconnect,
+            spotify::spotify_now,
+            spotify::spotify_like,
+            spotify::spotify_devices,
+            spotify::spotify_transfer,
+            spotify::spotify_play,
+            spotify::spotify_taste_update,
+            spotify::lyrics,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,
@@ -140,6 +151,7 @@ pub fn run() {
             audio::start(handle);
             notifications::start(handle);
             claude_code::start(handle);
+            spotify::start(handle);
             Ok(())
         })
         .run(tauri::generate_context!())

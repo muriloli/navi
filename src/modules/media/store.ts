@@ -27,6 +27,8 @@ export const getMedia = store.get;
 
 const trackListeners = new Set<(m: Media) => void>();
 export const onTrackChange = (fn: (m: Media) => void) => trackListeners.add(fn);
+const stateListeners = new Set<(state: MediaState | null) => void>();
+export const onMediaState = (fn: (state: MediaState | null) => void) => stateListeners.add(fn);
 
 /** Saturation-weighted average, so a vivid detail wins over a large grey background. */
 async function dominantColor(url: string): Promise<string | null> {
@@ -76,6 +78,7 @@ async function apply(state: MediaState | null) {
 
   const next = { state, art, accent };
   store.set(next);
+  stateListeners.forEach((fn) => fn(state));
   const track = state && `${state.title} — ${state.artist}`;
   if (state?.isPlaying && track !== announcedTrack) {
     if (announcedTrack !== null) trackListeners.forEach((fn) => fn(next));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, Keyboard, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -203,6 +203,7 @@ const TOOL_MODULES = [
   { id: "worklog", label: "Apontamentos", hint: "Levanta sessões do Claude Code e commits do dia para montar os apontamentos" },
   { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
   { id: "rgb", label: "Luzes RGB", hint: "Cor, efeito e brilho da RAM e do teclado via OpenRGB (servidor SDK ligado)" },
+  { id: "spotify", label: "Spotify", hint: "Tocar, enfileirar, curtir e montar filas; criar playlist pede confirmação" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];
 
@@ -279,6 +280,72 @@ function GoogleCalendar() {
           </button>
         </Row>
       ))}
+    </>
+  );
+}
+
+function Spotify() {
+  const s = useSettings();
+  const [clientId, setClientId] = useState(s.spotifyClientId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const connect = () => {
+    setBusy(true);
+    setError("");
+    invoke<string>("spotify_connect")
+      .then((spotifyUser) => updateSettings({ spotifyUser }))
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const disconnect = () => invoke("spotify_disconnect").then(() => updateSettings({ spotifyUser: "" }));
+
+  return (
+    <>
+      <Row
+        label="Client ID"
+        hint="developer.spotify.com/dashboard → Create app → Redirect URI http://127.0.0.1:8888/callback → Web API. Sem client secret."
+      >
+        <input
+          value={clientId}
+          onChange={(e) => setClientId(e.target.value)}
+          onBlur={() => clientId.trim() !== s.spotifyClientId && updateSettings({ spotifyClientId: clientId.trim() })}
+          placeholder="32 caracteres"
+          className={`w-56 ${inputClass}`}
+        />
+      </Row>
+      {s.spotifyUser ? (
+        <Row label={s.spotifyUser} hint="Conectado. Curtir e trocar de dispositivo aparecem na aba Música.">
+          <button onClick={disconnect} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Remover
+          </button>
+        </Row>
+      ) : (
+        <Row label="Conectar conta" hint={error || (s.spotifyClientId ? "Abre o login do Spotify no navegador" : "Preencha o Client ID primeiro")}>
+          <button
+            onClick={connect}
+            disabled={!s.spotifyClientId || busy}
+            className="rounded-lg bg-[#1DB954] px-3 py-1.5 text-[12.5px] font-medium text-black disabled:opacity-40"
+          >
+            {busy ? "Aguardando login…" : "Conectar"}
+          </button>
+        </Row>
+      )}
+      <SecretField
+        name="lastfm_api_key"
+        label="Chave da API do Last.fm"
+        placeholder="32 caracteres"
+        hint="Grátis em last.fm/api/account/create; usada para achar artistas parecidos"
+      />
+      <Row label="Música por app" hint="Ao abrir o app sem nada tocando, sugere a playlist na ilha: app → nome da sua playlist ou URI. Vazio desliga." children={null} />
+      <JsonField
+        value={s.musicByApp}
+        onChange={(musicByApp) => updateSettings({ musicByApp })}
+        placeholder={`{
+  "Code": "rises the moon",
+  "ForzaHorizon5": "Forza6Horizons"
+}`}
+      />
     </>
   );
 }
@@ -597,6 +664,10 @@ export function SettingsWindow() {
 
         <Section icon={CalendarDays} title="Google (Agenda e Gmail)">
           <GoogleCalendar />
+        </Section>
+
+        <Section icon={Music} title="Spotify">
+          <Spotify />
         </Section>
 
         <Section icon={Power} title="Sistema">
