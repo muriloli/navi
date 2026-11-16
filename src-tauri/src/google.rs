@@ -264,7 +264,7 @@ fn when(time: &Value) -> String {
         .unwrap_or_default()
 }
 
-async fn list_events(email: &str, from: &str, to: &str) -> Result<Vec<(String, String)>, String> {
+async fn fetch_events(email: &str, from: &str, to: &str) -> Result<Vec<Value>, String> {
     let token = access_token(email).await?;
     let response = reqwest::Client::new()
         .get(EVENTS_URL)
@@ -278,10 +278,13 @@ async fn list_events(email: &str, from: &str, to: &str) -> Result<Vec<(String, S
     if !status.is_success() {
         return Err(format!("{email}: {}", body["error"]["message"].as_str().unwrap_or("erro no Google Agenda")));
     }
-    Ok(body["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    Ok(body["items"].as_array().cloned().unwrap_or_default())
+}
+
+async fn list_events(email: &str, from: &str, to: &str) -> Result<Vec<(String, String)>, String> {
+    Ok(fetch_events(email, from, to)
+        .await?
+        .iter()
         .map(|e| {
             let start = when(&e["start"]);
             let end = e["end"]["dateTime"].as_str().and_then(|t| t.get(11..16)).map(|t| format!("–{t}")).unwrap_or_default();
@@ -290,6 +293,37 @@ async fn list_events(email: &str, from: &str, to: &str) -> Result<Vec<(String, S
             (start.clone(), format!("{start}{end} · {title}{place} [{email}]"))
         })
         .collect())
+}
+
+#[derive(serde::Serialize)]
+pub struct Upcoming {
+    title: String,
+    start: String,
+    end: String,
+    location: Option<String>,
+    account: String,
+}
+
+/// Timed events of every connected account from now to 24 h ahead, for the island.
+/// All-day events are left out: they have no moment to warn about.
+#[tauri::command(async)]
+pub async fn calendar_upcoming() -> Result<Vec<Upcoming>, String> {
+    let now = now_unix();
+    let (from, to) = (rfc3339(now), rfc3339(now + 86_400));
+    let mut out = Vec::new();
+    for email in accounts() {
+        for e in fetch_events(&email, &from, &to).await? {
+            let (Some(start), Some(end)) = (e["start"]["dateTime"].as_str(), e["end"]["dateTime"].as_str()) else { continue };
+            out.push(Upcoming {
+                title: e["summary"].as_str().unwrap_or("(sem título)").to_owned(),
+                start: start.to_owned(),
+                end: end.to_owned(),
+                location: e["location"].as_str().map(str::to_owned),
+                account: email.clone(),
+            });
+        }
+    }
+    Ok(out)
 }
 
 fn account_for(input: &Value) -> Result<String, String> {

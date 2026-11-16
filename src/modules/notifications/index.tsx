@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createStore } from "../../lib/store";
 import { showActivity } from "../../island/activities";
 import type { IslandModule } from "../types";
+import { watchAgenda } from "./agenda";
 
 interface Notification {
   id: number;
@@ -104,6 +105,7 @@ export const notificationsModule: IslandModule = {
   Tab: NotificationsTab,
   height: 250,
   start() {
+    watchAgenda();
     listen<Omit<Notification, "receivedAt">>("notification://added", ({ payload }) => {
       const n = { ...payload, receivedAt: Date.now() };
       store.set((l) => [n, ...l].slice(0, MAX_KEPT));

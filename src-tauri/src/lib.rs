@@ -115,6 +115,7 @@ pub fn run() {
             ai::cost::api_cost,
             google::google_connect,
             google::google_disconnect,
+            google::calendar_upcoming,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,
