@@ -15,6 +15,7 @@ mod settings;
 mod shortcut;
 mod system;
 mod voice;
+mod worklog;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;

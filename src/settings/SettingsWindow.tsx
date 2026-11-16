@@ -200,6 +200,7 @@ const TOOL_MODULES = [
   { id: "pc", label: "Controle do PC", hint: "Apps, janelas, volume; PowerShell e arquivos pedem confirmação" },
   { id: "claudeCode", label: "Claude Code", hint: "Listar sessões e enviar prompts para elas" },
   { id: "calendar", label: "Google Agenda", hint: "Ler eventos; criar evento pede confirmação" },
+  { id: "worklog", label: "Apontamentos", hint: "Levanta sessões do Claude Code e commits do dia para montar os apontamentos" },
   { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];

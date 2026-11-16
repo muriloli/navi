@@ -38,7 +38,7 @@ pub struct Session {
     pub idle_secs: u64,
 }
 
-fn projects_dir() -> Option<PathBuf> {
+pub(crate) fn projects_dir() -> Option<PathBuf> {
     std::env::var("USERPROFILE").ok().map(|home| PathBuf::from(home).join(r".claude\projects"))
 }
 
@@ -52,7 +52,7 @@ fn set_running(id: &str, on: bool) {
     if on { set.insert(id.to_owned()) } else { set.remove(id) };
 }
 
-fn one_line(text: &str, max: usize) -> String {
+pub(crate) fn one_line(text: &str, max: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= max { flat } else { flat.chars().take(max).collect::<String>() + "…" }
 }
