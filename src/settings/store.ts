@@ -24,6 +24,7 @@ export interface Settings {
   voiceShortcut: string;
   voiceAutoStop: boolean;
   wakeWord: boolean;
+  whatsappLinked: boolean;
   voiceVocabulary: string;
   googleClientId: string;
   googleAccounts: string[];
@@ -56,6 +57,7 @@ export const defaultSettings: Settings = {
   voiceShortcut: "Alt+Shift+KeyV",
   voiceAutoStop: true,
   wakeWord: false,
+  whatsappLinked: false,
   voiceVocabulary: "",
   googleClientId: "",
   googleAccounts: [],

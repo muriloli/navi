@@ -223,7 +223,7 @@ fn work_log(date: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     let local = now_unix() as i64 + offset_secs();
     let (y, m, d) = civil(local.div_euclid(86_400));
     format!("{y:04}-{m:02}-{d:02}")

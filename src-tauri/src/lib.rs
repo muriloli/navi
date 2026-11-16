@@ -19,6 +19,7 @@ mod spotify;
 mod system;
 mod voice;
 mod wake;
+mod whatsapp;
 mod worklog;
 
 use tauri::menu::{Menu, MenuItem};
@@ -132,6 +133,7 @@ pub fn run() {
             spotify::spotify_play,
             spotify::spotify_taste_update,
             spotify::lyrics,
+            whatsapp::whatsapp_pair,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,

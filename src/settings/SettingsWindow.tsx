@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, Keyboard, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, Keyboard, MessageCircle, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -200,6 +200,7 @@ const TOOL_MODULES = [
   { id: "pc", label: "Controle do PC", hint: "Apps, janelas, volume; PowerShell e arquivos pedem confirmação" },
   { id: "claudeCode", label: "Claude Code", hint: "Listar sessões e enviar prompts para elas" },
   { id: "calendar", label: "Google Agenda", hint: "Ler eventos; criar evento pede confirmação" },
+  { id: "whatsapp", label: "WhatsApp", hint: "Ler as conversas do dia para resumos e apontamentos (só leitura)" },
   { id: "worklog", label: "Apontamentos", hint: "Levanta sessões do Claude Code e commits do dia para montar os apontamentos" },
   { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
   { id: "rgb", label: "Luzes RGB", hint: "Cor, efeito e brilho da RAM e do teclado via OpenRGB (servidor SDK ligado)" },
@@ -208,6 +209,63 @@ const TOOL_MODULES = [
 ];
 
 const MAX_GOOGLE_ACCOUNTS = 2;
+
+function WhatsApp() {
+  const s = useSettings();
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const pair = () => {
+    setBusy(true);
+    setError("");
+    setCode("");
+    const onCode = new Channel<string>();
+    onCode.onmessage = setCode;
+    invoke("whatsapp_pair", { phone, onCode })
+      .then(() => updateSettings({ whatsappLinked: true }))
+      .catch((e) => setError(String(e)))
+      .finally(() => {
+        setBusy(false);
+        setCode("");
+      });
+  };
+
+  if (s.whatsappLinked) {
+    return (
+      <Row label="Conta conectada" hint="Só leitura. Para trocar, remova “Navi” em WhatsApp → Aparelhos conectados e conecte de novo">
+        <button onClick={() => updateSettings({ whatsappLinked: false })} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+          Conectar de novo
+        </button>
+      </Row>
+    );
+  }
+  return (
+    <>
+      <Row label="Seu número" hint="Com DDI e DDD, ex.: 5565999998888">
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="55…" className={`w-44 ${inputClass}`} />
+      </Row>
+      <Row
+        label={code ? `Código: ${code}` : "Conectar"}
+        hint={
+          error ||
+          (code
+            ? "No celular: WhatsApp → Aparelhos conectados → Conectar aparelho → Conectar com número de telefone, e digite o código"
+            : "Gera um código para digitar no celular; leva uns 30 s")
+        }
+      >
+        <button
+          onClick={pair}
+          disabled={busy || phone.replace(/\D/g, "").length < 10}
+          className="rounded-lg bg-[#0A84FF] px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-40"
+        >
+          {busy ? (code ? "Aguardando…" : "Gerando código…") : "Gerar código"}
+        </button>
+      </Row>
+    </>
+  );
+}
 
 function GoogleCalendar() {
   const s = useSettings();
@@ -676,6 +734,10 @@ export function SettingsWindow() {
 
         <Section icon={CalendarDays} title="Google (Agenda e Gmail)">
           <GoogleCalendar />
+        </Section>
+
+        <Section icon={MessageCircle} title="WhatsApp">
+          <WhatsApp />
         </Section>
 
         <Section icon={Music} title="Spotify">
