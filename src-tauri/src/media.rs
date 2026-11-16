@@ -220,3 +220,42 @@ pub fn media_seek(position_ms: u64) -> Result<(), String> {
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+
+pub const TOOLS: &[crate::ai::tools::Tool] = &[
+    crate::ai::tools::Tool {
+        name: "media_now_playing",
+        description: "Diz o que está tocando agora (Spotify, navegador ou qualquer player do controle de mídia do Windows).",
+        schema: || serde_json::json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |_| "Vendo o que está tocando".into(),
+        run: |_| Ok(match media_state() {
+            Some(s) => format!("{} — {} ({}), {}", s.title, s.artist, s.app, if s.is_playing { "tocando" } else { "pausado" }),
+            None => "Nada tocando.".into(),
+        }),
+    },
+    crate::ai::tools::Tool {
+        name: "media_control",
+        description: "Controla a música: play_pause, next ou previous.",
+        schema: || serde_json::json!({
+            "type": "object",
+            "properties": { "action": { "type": "string", "enum": ["play_pause", "next", "previous"] } },
+            "required": ["action"],
+            "additionalProperties": false,
+        }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |i| match i["action"].as_str() {
+            Some("next") => "Próxima música".into(),
+            Some("previous") => "Música anterior".into(),
+            _ => "Play/pause".into(),
+        },
+        run: |i| {
+            match crate::ai::tools::arg(i, "action")? {
+                "play_pause" => media_play_pause(),
+                "next" => media_next(),
+                "previous" => media_previous(),
+                other => Err(format!("Ação desconhecida: {other}")),
+            }?;
+            Ok("Feito.".into())
+        },
+    },
+];

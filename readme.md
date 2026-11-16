@@ -1,4 +1,4 @@
-# Ilha — Dynamic Island para Windows
+# Navi — Dynamic Island para Windows
 
 Uma pílula preta no topo da tela que se transforma com física de mola: compacta quando ociosa,
 expandida no hover e com Live Activities para eventos rápidos (troca de música, volume,

@@ -39,7 +39,7 @@ fn show_settings(app: &AppHandle) -> Result<(), String> {
         return window.set_focus().map_err(|e| e.to_string());
     }
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html#settings".into()))
-        .title("Ilha — Configurações")
+        .title("Navi — Configurações")
         .inner_size(760.0, 540.0)
         .min_inner_size(640.0, 460.0)
         .center()
@@ -55,7 +55,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Configurações", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::new()
-        .tooltip("Ilha")
+        .tooltip("Navi")
         .menu(&Menu::with_items(app, &[&settings, &quit])?)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "settings" => {

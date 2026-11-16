@@ -98,7 +98,7 @@ fn windows() -> Vec<(HWND, String)> {
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut _ as isize));
     }
-    list.retain(|(_, title)| !matches!(title.as_str(), "Program Manager" | "Ilha" | "Ilha — Configurações"));
+    list.retain(|(_, title)| !matches!(title.as_str(), "Program Manager" | "Navi" | "Navi — Configurações"));
     list
 }
 

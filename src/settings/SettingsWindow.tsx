@@ -213,7 +213,7 @@ export function SettingsWindow() {
         <header className="flex items-center gap-3 px-1">
           <div className="h-[22px] w-[52px] rounded-full bg-black shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.15)]" />
           <div>
-            <h1 className="text-[20px] font-semibold tracking-tight">Ilha</h1>
+            <h1 className="text-[20px] font-semibold tracking-tight">Navi</h1>
             <p className="text-[12.5px] text-white/50">As mudanças são aplicadas na hora.</p>
           </div>
         </header>

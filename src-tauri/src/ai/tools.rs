@@ -88,7 +88,7 @@ const MEMORY: &[Tool] = &[
     },
     Tool {
         name: "memory_write",
-        description: "Grava na memória, dentro de IA/Memória/. path é relativo a essa pasta (ex.: Perfil, Projetos/Ilha, Diário/2026-11-15). mode append (padrão) acrescenta ao fim da nota ou cria a nota; mode overwrite substitui a nota inteira e pede confirmação ao usuário se ela já existir. Use [[links]] para ligar notas.",
+        description: "Grava na memória, dentro de IA/Memória/. path é relativo a essa pasta (ex.: Perfil, Projetos/Navi, Diário/2026-11-15). mode append (padrão) acrescenta ao fim da nota ou cria a nota; mode overwrite substitui a nota inteira e pede confirmação ao usuário se ela já existir. Use [[links]] para ligar notas.",
         schema: || json!({
             "type": "object",
             "properties": {
@@ -117,7 +117,7 @@ const MEMORY: &[Tool] = &[
 
 /// Tools grouped by the module that contributes them; the ids match `settings.modules`,
 /// so turning a module off in Configurações also hides its tools from the model.
-const MODULES: &[(&str, &[Tool])] = &[("memory", MEMORY), ("pc", crate::pc::TOOLS), ("claudeCode", crate::claude_code::TOOLS)];
+const MODULES: &[(&str, &[Tool])] = &[("memory", MEMORY), ("pc", crate::pc::TOOLS), ("media", crate::media::TOOLS), ("claudeCode", crate::claude_code::TOOLS)];
 
 pub fn enabled(module: &str) -> bool {
     crate::settings::read()["modules"][module].as_bool() != Some(false)
