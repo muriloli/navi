@@ -3,9 +3,17 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter};
 
 // The full schema lives in the frontend (src/settings.ts); Rust only reads the keys it needs.
-fn settings_path() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(app_data).join("Ilha").join("settings.json")
+    PathBuf::from(app_data).join("Ilha")
+}
+
+fn settings_path() -> PathBuf {
+    data_dir().join("settings.json")
+}
+
+pub(crate) fn get_str<'a>(settings: &'a Value, key: &str) -> Option<&'a str> {
+    settings.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
 pub fn read() -> Value {

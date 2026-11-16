@@ -1,7 +1,10 @@
+mod ai;
 mod audio;
 mod island;
 mod media;
 mod notifications;
+mod obsidian;
+mod secrets;
 mod settings;
 mod shortcut;
 mod system;
@@ -91,6 +94,14 @@ pub fn run() {
             system::get_autostart,
             system::set_autostart,
             notifications::activate_app,
+            secrets::set_secret,
+            secrets::has_secret,
+            secrets::delete_secret,
+            ai::ai_send,
+            ai::ai_cancel,
+            ai::ai_reset,
+            ai::ai_confirm,
+            ai::open_action_log,
         ])
         .setup(|app| {
             let handle = app.handle();
