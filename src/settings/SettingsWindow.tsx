@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -70,34 +70,43 @@ function ShortcutRecorder({ value, onChange }: { value: string; onChange: (v: st
   );
 }
 
-const API_KEY = "anthropic_api_key";
 
 const inputClass =
   "rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] outline-none ring-1 ring-inset ring-white/[0.06] placeholder:text-white/30 focus:ring-white/25";
 
-function ApiKeyField() {
-  const [saved, setSaved] = useState<boolean | null>(null);
+function SecretField({ name, label, placeholder, hint, onChange }: {
+  name: string;
+  label: string;
+  placeholder: string;
+  hint: string;
+  onChange?: (saved: boolean) => void;
+}) {
+  const [saved, setSavedState] = useState<boolean | null>(null);
+  const setSaved = (value: boolean) => {
+    setSavedState(value);
+    onChange?.(value);
+  };
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    invoke<boolean>("has_secret", { name: API_KEY }).then(setSaved);
-  }, []);
+    invoke<boolean>("has_secret", { name }).then(setSaved);
+  }, [name]);
 
   const save = () =>
-    invoke("set_secret", { name: API_KEY, value: draft })
+    invoke("set_secret", { name, value: draft })
       .then(() => {
         setSaved(true);
         setDraft("");
         setError("");
       })
       .catch((e) => setError(String(e)));
-  const remove = () => invoke("delete_secret", { name: API_KEY }).then(() => setSaved(false));
+  const remove = () => invoke("delete_secret", { name }).then(() => setSaved(false));
 
   return (
     <Row
-      label="Chave da API da Anthropic"
-      hint={error || (saved ? "Guardada no Gerenciador de Credenciais do Windows" : "Fica no Gerenciador de Credenciais do Windows, nunca em arquivo")}
+      label={label}
+      hint={error || (saved ? "Guardada no Gerenciador de Credenciais do Windows" : hint)}
     >
       {saved ? (
         <button onClick={remove} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
@@ -110,7 +119,7 @@ function ApiKeyField() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && draft.trim() && save()}
-            placeholder="sk-ant-…"
+            placeholder={placeholder}
             className={`w-48 ${inputClass}`}
           />
           <button
@@ -126,12 +135,140 @@ function ApiKeyField() {
   );
 }
 
+interface Cost {
+  since: string;
+  total_usd: number;
+  by_model: [string, number][];
+  refreshed_at: string | null;
+}
+
+const usd = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "USD" });
+
+function ApiCost() {
+  const [hasKey, setHasKey] = useState(false);
+  const [cost, setCost] = useState<Cost | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const load = () => {
+    setLoading(true);
+    setError("");
+    invoke<Cost>("api_cost")
+      .then(setCost)
+      .catch((e) => setError(String(e)))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    if (hasKey) load();
+    else setCost(null);
+  }, [hasKey]);
+
+  const models = cost?.by_model
+    .filter(([, v]) => v >= 0.01)
+    .map(([m, v]) => `${m.replace("claude-", "")} ${usd(v)}`)
+    .join(" · ");
+  const refreshed = cost?.refreshed_at && new Date(cost.refreshed_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+  return (
+    <>
+      <SecretField
+        name="anthropic_admin_key"
+        label="Chave de Admin (custo)"
+        placeholder="sk-ant-admin…"
+        hint="Admin API key do Console, só para ler o gasto oficial da organização"
+        onChange={setHasKey}
+      />
+      {hasKey && (
+        <Row
+          label="Gasto este mês"
+          hint={error || [models, refreshed && `dados até ${refreshed} (a Anthropic atualiza em até 24 h)`].filter(Boolean).join(" — ")}
+        >
+          <button
+            onClick={load}
+            disabled={loading}
+            className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] tabular-nums hover:bg-white/[0.12] disabled:opacity-60"
+          >
+            {loading ? "…" : cost ? usd(cost.total_usd) : "Atualizar"}
+          </button>
+        </Row>
+      )}
+    </>
+  );
+}
+
 const TOOL_MODULES = [
   { id: "memory", label: "Memória (Obsidian)" },
   { id: "pc", label: "Controle do PC", hint: "Apps, janelas, volume; PowerShell e arquivos pedem confirmação" },
   { id: "claudeCode", label: "Claude Code", hint: "Listar sessões e enviar prompts para elas" },
+  { id: "calendar", label: "Google Agenda", hint: "Ler eventos; criar evento pede confirmação" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];
+
+const MAX_GOOGLE_ACCOUNTS = 2;
+
+function GoogleCalendar() {
+  const s = useSettings();
+  const [clientId, setClientId] = useState(s.googleClientId);
+  const [hasSecret, setHasSecret] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const ready = !!s.googleClientId && hasSecret;
+
+  const connect = () => {
+    setBusy(true);
+    setError("");
+    invoke<string>("google_connect")
+      .then((email) => updateSettings({ googleAccounts: [...s.googleAccounts.filter((a) => a !== email), email] }))
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const disconnect = (email: string) =>
+    invoke("google_disconnect", { email }).then(() => updateSettings({ googleAccounts: s.googleAccounts.filter((a) => a !== email) }));
+
+  return (
+    <>
+      <Row
+        label="Client ID"
+        hint="console.cloud.google.com → novo projeto → ative a Google Calendar API → Tela de consentimento (Externo, adicione seus e-mails como testadores) → Credenciais → ID do cliente OAuth do tipo App para computador"
+      >
+        <input
+          value={clientId}
+          onChange={(e) => setClientId(e.target.value)}
+          onBlur={() => clientId.trim() !== s.googleClientId && updateSettings({ googleClientId: clientId.trim() })}
+          placeholder="…apps.googleusercontent.com"
+          className={`w-56 ${inputClass}`}
+        />
+      </Row>
+      <SecretField
+        name="google_client_secret"
+        label="Client secret"
+        placeholder="GOCSPX-…"
+        hint="Do mesmo ID do cliente OAuth"
+        onChange={setHasSecret}
+      />
+      {s.googleAccounts.map((email) => (
+        <Row key={email} label={email} hint="Conectada">
+          <button onClick={() => disconnect(email)} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Remover
+          </button>
+        </Row>
+      ))}
+      {s.googleAccounts.length < MAX_GOOGLE_ACCOUNTS && (
+        <Row
+          label={s.googleAccounts.length ? "Conectar outra conta" : "Conectar conta"}
+          hint={error || (ready ? "Abre o login do Google no navegador" : "Preencha o Client ID e o Client secret primeiro")}
+        >
+          <button
+            onClick={connect}
+            disabled={!ready || busy}
+            className="rounded-lg bg-[#0A84FF] px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-40"
+          >
+            {busy ? "Aguardando login…" : "Conectar"}
+          </button>
+        </Row>
+      )}
+    </>
+  );
+}
 
 /** Edits an object setting as JSON; saves only when it parses. */
 function JsonField({ value, onChange, placeholder }: { value: object; onChange: (v: Record<string, never>) => void; placeholder: string }) {
@@ -338,7 +475,13 @@ export function SettingsWindow() {
         </Section>
 
         <Section icon={Sparkles} title="IA">
-          <ApiKeyField />
+          <SecretField
+            name="anthropic_api_key"
+            label="Chave da API da Anthropic"
+            placeholder="sk-ant-…"
+            hint="Fica no Gerenciador de Credenciais do Windows, nunca em arquivo"
+          />
+          <ApiCost />
           <Row label="Modelo">
             <Segmented
               value={s.aiModel}
@@ -437,6 +580,10 @@ export function SettingsWindow() {
 }`}
           />
           <McpStatus />
+        </Section>
+
+        <Section icon={CalendarDays} title="Google Agenda">
+          <GoogleCalendar />
         </Section>
 
         <Section icon={Power} title="Sistema">

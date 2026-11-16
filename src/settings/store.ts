@@ -23,6 +23,8 @@ export interface Settings {
   focusDnd: boolean;
   voiceShortcut: string;
   voiceAutoStop: boolean;
+  googleClientId: string;
+  googleAccounts: string[];
 }
 
 export const defaultSettings: Settings = {
@@ -46,6 +48,8 @@ export const defaultSettings: Settings = {
   focusDnd: true,
   voiceShortcut: "Alt+Shift+KeyV",
   voiceAutoStop: true,
+  googleClientId: "",
+  googleAccounts: [],
 };
 
 const store = createStore<Settings>(defaultSettings);

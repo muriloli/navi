@@ -2,6 +2,7 @@
 //! the webview and every tool call goes through the permission check and the action log.
 
 mod anthropic;
+pub(crate) mod cost;
 pub(crate) mod provider;
 pub(crate) mod tools;
 
@@ -32,7 +33,7 @@ Quando aprender algo duradouro (uma preferência, um fato, uma decisão de proje
 ligando notas com [[links]] (ex.: o diário cita [[Projetos/Navi]]). Prefira append; use overwrite só para reorganizar uma nota. \
 Nunca grave senhas, chaves ou tokens. Não precisa anunciar cada consulta à memória.";
 
-const TOOLS_PROMPT: &str = "Você também controla o PC (abrir apps, pastas e links, janelas, volume, PowerShell, mover e apagar arquivos) e orquestra as sessões do Claude Code do usuário. Quando o pedido for trabalho num projeto de código, não tente resolver sozinha: use claude_sessions para achar a sessão certa (pelo título e pela pasta) e envie um prompt claro com claude_send_prompt; quem entende e mexe no projeto é aquela sessão. Se não houver sessão adequada, ofereça claude_new_session na pasta do projeto. Ações sensíveis mostram um cartão de confirmação ao usuário; não peça confirmação de novo no texto.";
+const TOOLS_PROMPT: &str = "Você também controla o PC (abrir apps, pastas e links, janelas, volume, PowerShell, mover e apagar arquivos) e orquestra as sessões do Claude Code do usuário. Quando o pedido for trabalho num projeto de código, não tente resolver sozinha: use claude_sessions para achar a sessão certa (pelo título e pela pasta) e envie um prompt claro com claude_send_prompt; quem entende e mexe no projeto é aquela sessão. Se não houver sessão adequada, ofereça claude_new_session na pasta do projeto. Também lê e cria eventos no Google Agenda do usuário (calendar_events, calendar_create_event); antes de marcar algo, confira a agenda para evitar conflito. Ações sensíveis mostram um cartão de confirmação ao usuário; não peça confirmação de novo no texto.";
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -59,7 +60,14 @@ pub(crate) fn local_timestamp() -> String {
 fn system_prompt() -> String {
     let t = unsafe { GetLocalTime() };
     // Date only, so the prompt (and the cached prefix) stays stable through the day.
-    let today = format!("Hoje é {}, {:04}-{:02}-{:02}.", WEEKDAYS[t.wDayOfWeek as usize % 7], t.wYear, t.wMonth, t.wDay);
+    let today = format!(
+        "Hoje é {}, {:04}-{:02}-{:02}. Fuso horário do usuário: UTC{}.",
+        WEEKDAYS[t.wDayOfWeek as usize % 7],
+        t.wYear,
+        t.wMonth,
+        t.wDay,
+        crate::google::utc_offset()
+    );
     let memory = match obsidian::vault() {
         Ok(vault) => {
             obsidian::ensure_structure(&vault);

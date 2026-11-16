@@ -2,6 +2,7 @@ mod ai;
 mod audio;
 mod claude_code;
 mod focus;
+mod google;
 mod island;
 mod mcp;
 mod media;
@@ -111,6 +112,9 @@ pub fn run() {
             ai::ai_reset,
             ai::ai_confirm,
             ai::open_action_log,
+            ai::cost::api_cost,
+            google::google_connect,
+            google::google_disconnect,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,

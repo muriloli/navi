@@ -1811,12 +1811,15 @@ dependencies = [
 name = "ilha"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
  "brightness",
  "futures-util",
+ "getrandom 0.2.17",
  "keyring",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tauri",
  "tauri-build",
