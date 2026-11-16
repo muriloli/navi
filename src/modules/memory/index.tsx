@@ -159,6 +159,8 @@ function MemoryTab() {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
+      const rgb = getComputedStyle(el).getPropertyValue("--fg").trim().split(/\s+/).join(",");
+      const fg = (a: number) => `rgba(${rgb},${a})`;
 
       const all = graph.nodes.map((n) => bodies.get(n.id)!);
       if (all.length) {
@@ -182,7 +184,7 @@ function MemoryTab() {
         if (!a || !b) continue;
         const p = toScreen(a);
         const q = toScreen(b);
-        ctx.strokeStyle = focus && (s === focus || t === focus) ? "rgba(167,139,250,0.8)" : "rgba(255,255,255,0.14)";
+        ctx.strokeStyle = focus && (s === focus || t === focus) ? "rgba(167,139,250,0.8)" : fg(0.18);
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
         ctx.lineTo(q.x, q.y);
@@ -196,16 +198,16 @@ function MemoryTab() {
         const r = radius(n.id) * (1 - (1 - grow) ** 3);
         const dim = focus && !near.has(n.id) && focus !== n.id;
         ctx.globalAlpha = dim ? 0.25 : 1;
-        ctx.fillStyle = !n.exists ? "rgba(255,255,255,0.3)" : n.memory ? MEMORY_COLOR : "rgba(255,255,255,0.85)";
+        ctx.fillStyle = !n.exists ? fg(0.3) : n.memory ? MEMORY_COLOR : fg(0.85);
         const recent = n.exists && Date.now() - n.modified < RECENT_MS;
-        ctx.shadowColor = n.memory ? MEMORY_COLOR : "#fff";
+        ctx.shadowColor = n.memory ? MEMORY_COLOR : fg(1);
         ctx.shadowBlur = recent ? 8 + Math.sin(now / 400) * 3 : 0;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
         if (focus === n.id || near.has(n.id) || (degree.get(n.id) ?? 0) >= 4 || graph.nodes.length <= 12) {
-          ctx.fillStyle = "rgba(255,255,255,0.7)";
+          ctx.fillStyle = fg(0.7);
           ctx.font = "10.5px system-ui";
           ctx.textAlign = "center";
           ctx.fillText(n.name, p.x, p.y + r + 11);
