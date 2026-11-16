@@ -1,5 +1,5 @@
 // Read-only WhatsApp Web bridge for the Navi, run on demand.
-//   node reader.js pair <phone>   prints "CODE xxxx-xxxx", then "READY" once linked
+//   node reader.js pair   prints "QR <png base64>" (again each time WhatsApp renews it), then "READY" once linked
 //   node reader.js day <YYYY-MM-DD>   prints the day's messages as JSON
 // Env: NAVI_WA_DATA (session folder), NAVI_BROWSER (installed Chrome/Edge, so puppeteer downloads nothing).
 
@@ -24,12 +24,11 @@ const client = new Client({
 const quit = async (code) => { try { await client.destroy(); } catch (_) {} process.exit(code); };
 setTimeout(() => { log('timeout'); quit(3); }, mode === 'pair' ? 300_000 : 240_000);
 
-let asked = false;
 client.on('qr', async () => {
   if (mode !== 'pair') { console.log('NEEDS_PAIRING'); return quit(2); }
-  if (asked) return;
-  asked = true;
-  console.log('CODE ' + await client.requestPairingCode(arg.replace(/\D/g, '')));
+  // The login page's only canvas is the QR; a screenshot avoids shipping a QR encoder.
+  const canvas = await client.pupPage.waitForSelector('canvas', { timeout: 15_000 }).catch(() => null);
+  if (canvas) console.log('QR ' + await canvas.screenshot({ encoding: 'base64' }));
 });
 client.on('auth_failure', (m) => { log('auth_failure', m); console.log('NEEDS_PAIRING'); quit(2); });
 

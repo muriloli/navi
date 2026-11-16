@@ -212,29 +212,27 @@ const MAX_GOOGLE_ACCOUNTS = 2;
 
 function WhatsApp() {
   const s = useSettings();
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
+  const [qr, setQr] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const pair = () => {
     setBusy(true);
     setError("");
-    setCode("");
-    const onCode = new Channel<string>();
-    onCode.onmessage = setCode;
-    invoke("whatsapp_pair", { phone, onCode })
+    const onQr = new Channel<string>();
+    onQr.onmessage = setQr;
+    invoke("whatsapp_pair", { onQr })
       .then(() => updateSettings({ whatsappLinked: true }))
       .catch((e) => setError(String(e)))
       .finally(() => {
         setBusy(false);
-        setCode("");
+        setQr("");
       });
   };
 
   if (s.whatsappLinked) {
     return (
-      <Row label="Conta conectada" hint="Só leitura. Para trocar, remova “Navi” em WhatsApp → Aparelhos conectados e conecte de novo">
+      <Row label="Conta conectada" hint="Só leitura. Para trocar, remova o aparelho em WhatsApp → Aparelhos conectados e conecte de novo">
         <button onClick={() => updateSettings({ whatsappLinked: false })} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
           Conectar de novo
         </button>
@@ -243,26 +241,19 @@ function WhatsApp() {
   }
   return (
     <>
-      <Row label="Seu número" hint="Com DDI e DDD, ex.: 5565999998888">
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="55…" className={`w-44 ${inputClass}`} />
-      </Row>
       <Row
-        label={code ? `Código: ${code}` : "Conectar"}
-        hint={
-          error ||
-          (code
-            ? "No celular: WhatsApp → Aparelhos conectados → Conectar aparelho → Conectar com número de telefone, e digite o código"
-            : "Gera um código para digitar no celular; leva uns 30 s")
-        }
+        label="Conectar WhatsApp"
+        hint={error || (qr ? "No celular: WhatsApp → Aparelhos conectados → Conectar aparelho, e aponte para o QR" : "Abre o WhatsApp Web escondido e mostra o QR aqui; leva uns 20 s")}
       >
-        <button
-          onClick={pair}
-          disabled={busy || phone.replace(/\D/g, "").length < 10}
-          className="rounded-lg bg-[#0A84FF] px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-40"
-        >
-          {busy ? (code ? "Aguardando…" : "Gerando código…") : "Gerar código"}
+        <button onClick={pair} disabled={busy} className="rounded-lg bg-[#0A84FF] px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-40">
+          {busy ? (qr ? "Aguardando leitura…" : "Gerando QR…") : "Mostrar QR"}
         </button>
       </Row>
+      {qr && (
+        <div className="flex justify-center py-3">
+          <img src={qr} alt="QR do WhatsApp" className="h-56 w-56 rounded-xl bg-white p-2" />
+        </div>
+      )}
     </>
   );
 }

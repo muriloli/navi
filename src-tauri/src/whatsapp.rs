@@ -45,22 +45,22 @@ fn command(args: &[&str]) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Links the WhatsApp account by pairing code: `on_code` gets the code to type on the phone
-/// (Aparelhos conectados → Conectar com número de telefone). Resolves once linked.
+/// Links the WhatsApp account: `on_qr` gets each QR as a PNG data URL to scan on the phone
+/// (Aparelhos conectados → Conectar aparelho). Resolves once linked.
 #[tauri::command(async)]
-pub fn whatsapp_pair(phone: String, on_code: Channel<String>) -> Result<(), String> {
-    let mut child = command(&["pair", &phone])?.spawn().map_err(|e| format!("Node não encontrado: {e}"))?;
+pub fn whatsapp_pair(on_qr: Channel<String>) -> Result<(), String> {
+    let mut child = command(&["pair"])?.spawn().map_err(|e| format!("Node não encontrado: {e}"))?;
     let stdout = child.stdout.take().ok_or("sem saída do leitor")?;
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        if let Some(code) = line.strip_prefix("CODE ") {
-            let _ = on_code.send(code.trim().to_owned());
+        if let Some(png) = line.strip_prefix("QR ") {
+            let _ = on_qr.send(format!("data:image/png;base64,{}", png.trim()));
         } else if line.trim() == "READY" {
             let _ = child.wait();
             return Ok(());
         }
     }
     let _ = child.wait();
-    Err("O WhatsApp não foi conectado (código expirou ou não foi digitado a tempo)".into())
+    Err("O WhatsApp não foi conectado a tempo; tente de novo".into())
 }
 
 fn one_line(text: &str) -> String {
