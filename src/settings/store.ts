@@ -13,6 +13,10 @@ export interface Settings {
   adaptiveColor: boolean;
   modules: Record<string, boolean>;
   shortcut: string;
+  chatShortcut: string;
+  aiModel: string;
+  aiEffort: "low" | "medium" | "high";
+  vaultPath: string;
 }
 
 export const defaultSettings: Settings = {
@@ -26,6 +30,10 @@ export const defaultSettings: Settings = {
   adaptiveColor: true,
   modules: {},
   shortcut: "Alt+Shift+Space",
+  chatShortcut: "Ctrl+Alt+Space",
+  aiModel: "claude-opus-5-5",
+  aiEffort: "medium",
+  vaultPath: "",
 };
 
 const store = createStore<Settings>(defaultSettings);

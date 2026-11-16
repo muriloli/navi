@@ -1,0 +1,108 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { createStore } from "../../lib/store";
+import { islandState } from "../../island/state";
+
+export interface ChatMessage {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  tools: string[];
+  error?: string;
+}
+
+export interface Confirmation {
+  id: number;
+  title: string;
+  detail: string;
+}
+
+type AiEvent =
+  | { type: "text"; text: string }
+  | { type: "tool"; label: string }
+  | { type: "confirm"; id: number; title: string; detail: string }
+  | { type: "confirmResolved"; id: number };
+
+interface Chat {
+  messages: ChatMessage[];
+  busy: boolean;
+  confirm: Confirmation | null;
+  /** Bumped to ask the chat input to take focus. */
+  focusTick: number;
+}
+
+const store = createStore<Chat>({ messages: [], busy: false, confirm: null, focusTick: 0 });
+export const useChat = store.use;
+
+let nextId = 1;
+const doneListeners = new Set<(reply: string) => void>();
+export const onReplyDone = (fn: (reply: string) => void) => doneListeners.add(fn);
+
+function updateLast(fn: (m: ChatMessage) => ChatMessage) {
+  store.set((s) => ({ ...s, messages: s.messages.map((m, i) => (i === s.messages.length - 1 ? fn(m) : m)) }));
+}
+
+export function requestFocus() {
+  store.set((s) => ({ ...s, focusTick: s.focusTick + 1 }));
+}
+
+export async function send(text: string) {
+  const prompt = text.trim();
+  if (!prompt || store.get().busy) return;
+  store.set((s) => ({
+    ...s,
+    busy: true,
+    messages: [
+      ...s.messages,
+      { id: nextId++, role: "user", text: prompt, tools: [] },
+      { id: nextId++, role: "assistant", text: "", tools: [] },
+    ],
+  }));
+
+  // Text after a tool call starts a new paragraph.
+  let afterTool = false;
+  const channel = new Channel<AiEvent>();
+  channel.onmessage = (e) => {
+    if (e.type === "text") {
+      updateLast((m) => ({ ...m, text: m.text + (afterTool && m.text ? "\n\n" : "") + e.text }));
+      afterTool = false;
+    } else if (e.type === "tool") {
+      updateLast((m) => ({ ...m, tools: [...m.tools, e.label] }));
+      afterTool = true;
+    } else if (e.type === "confirm") {
+      store.set((s) => ({ ...s, confirm: { id: e.id, title: e.title, detail: e.detail } }));
+      islandState.set((s) => ({ ...s, pinned: true, tab: "ai" }));
+    } else {
+      store.set((s) => (s.confirm?.id === e.id ? { ...s, confirm: null } : s));
+    }
+  };
+
+  try {
+    await invoke("ai_send", { text: prompt, onEvent: channel });
+    const { messages } = store.get();
+    const reply = messages[messages.length - 1]?.text ?? "";
+    doneListeners.forEach((fn) => fn(reply));
+  } catch (err) {
+    updateLast((m) => ({ ...m, error: String(err) }));
+  } finally {
+    store.set((s) => ({ ...s, busy: false, confirm: null }));
+  }
+}
+
+export function cancel() {
+  invoke("ai_cancel");
+  updateLast((m) => (m.role === "assistant" && !m.text ? { ...m, error: "Interrompido." } : m));
+}
+
+export function reset() {
+  invoke("ai_reset");
+  store.set((s) => ({ ...s, messages: [], confirm: null }));
+}
+
+export function answer(allow: boolean) {
+  const confirm = store.get().confirm;
+  if (!confirm) return;
+  invoke("ai_confirm", { id: confirm.id, allow });
+  store.set((s) => ({ ...s, confirm: null }));
+}
+
+export const hasApiKey = () => invoke<boolean>("has_secret", { name: "anthropic_api_key" });

@@ -32,7 +32,6 @@ let modulesStarted = false;
 function useWindowSignals() {
   const [hovered, setHovered] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [pinned, setPinned] = useState(false);
   const [darkBackdrop, setDarkBackdrop] = useState(false);
 
   useEffect(() => {
@@ -40,16 +39,17 @@ function useWindowSignals() {
     const unlisten = [
       listen<boolean>("island://hover", ({ payload }) => {
         setHovered(payload);
-        if (!payload) setPinned(false);
+        if (!payload) islandState.set((s) => ({ ...s, pinned: false }));
       }),
       listen<boolean>("island://fullscreen", ({ payload }) => setFullscreen(payload)),
-      listen("island://toggle", () => setPinned((p) => !p)),
+      listen("island://toggle", () => islandState.set((s) => ({ ...s, pinned: !s.pinned }))),
+      listen("island://chat", () => islandState.set((s) => ({ ...s, pinned: true, tab: "ai" }))),
       listen<boolean>("island://backdrop", ({ payload }) => setDarkBackdrop(payload)),
     ];
     return () => unlisten.forEach((p) => p.then((off) => off()));
   }, []);
 
-  return { hovered, fullscreen, pinned, darkBackdrop };
+  return { hovered, fullscreen, darkBackdrop };
 }
 
 const hexToRgb = (hex: string) => {
@@ -144,9 +144,10 @@ export function Island() {
   const media = useMedia();
   const timer = useTimer();
   const activities = useActivities();
-  const { hovered, fullscreen, pinned, darkBackdrop } = useWindowSignals();
+  const { hovered, fullscreen, darkBackdrop } = useWindowSignals();
+  const { pinned, locked, tab: tabId } = islandState.use();
+  const setTabId = (tab: string) => islandState.set((s) => ({ ...s, tab }));
   const [expanded, setExpanded] = useState(false);
-  const [tabId, setTabId] = useState(modules[0].id);
 
   useEffect(() => {
     if (modulesStarted) return;
@@ -154,12 +155,21 @@ export function Island() {
     modules.forEach((m) => m.start?.());
   }, []);
 
-  const wantsOpen = (hovered || pinned) && !fullscreen;
+  const wantsOpen = (hovered || pinned || locked) && !fullscreen;
   useEffect(() => {
     const t = setTimeout(() => setExpanded(wantsOpen), wantsOpen ? HOVER_OPEN_DELAY_MS : HOVER_CLOSE_DELAY_MS);
     return () => clearTimeout(t);
   }, [wantsOpen]);
-  useEffect(() => islandState.set({ expanded }), [expanded]);
+  useEffect(() => islandState.set((s) => ({ ...s, expanded })), [expanded]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      (document.activeElement as HTMLElement | null)?.blur();
+      islandState.set((s) => ({ ...s, pinned: false, locked: false }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const activity = activities[0];
   useEffect(() => {

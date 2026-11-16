@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Keyboard, Palette, Power, Puzzle } from "lucide-react";
+import { Keyboard, Palette, Power, Puzzle, Sparkles } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -66,6 +66,62 @@ function ShortcutRecorder({ value, onChange }: { value: string; onChange: (v: st
     >
       {recording ? "Pressione as teclas…" : prettyShortcut(value)}
     </button>
+  );
+}
+
+const API_KEY = "anthropic_api_key";
+
+const inputClass =
+  "rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] outline-none ring-1 ring-inset ring-white/[0.06] placeholder:text-white/30 focus:ring-white/25";
+
+function ApiKeyField() {
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    invoke<boolean>("has_secret", { name: API_KEY }).then(setSaved);
+  }, []);
+
+  const save = () =>
+    invoke("set_secret", { name: API_KEY, value: draft })
+      .then(() => {
+        setSaved(true);
+        setDraft("");
+        setError("");
+      })
+      .catch((e) => setError(String(e)));
+  const remove = () => invoke("delete_secret", { name: API_KEY }).then(() => setSaved(false));
+
+  return (
+    <Row
+      label="Chave da API da Anthropic"
+      hint={error || (saved ? "Guardada no Gerenciador de Credenciais do Windows" : "Fica no Gerenciador de Credenciais do Windows, nunca em arquivo")}
+    >
+      {saved ? (
+        <button onClick={remove} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+          Remover
+        </button>
+      ) : (
+        <div className="flex gap-2">
+          <input
+            type="password"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && draft.trim() && save()}
+            placeholder="sk-ant-…"
+            className={`w-48 ${inputClass}`}
+          />
+          <button
+            onClick={save}
+            disabled={!draft.trim()}
+            className="rounded-lg bg-[#0A84FF] px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-40"
+          >
+            Salvar
+          </button>
+        </div>
+      )}
+    </Row>
   );
 }
 
@@ -163,6 +219,52 @@ export function SettingsWindow() {
         <Section icon={Keyboard} title="Atalho">
           <Row label="Abrir e fechar a ilha" hint="Clique e pressione a combinação. Esc cancela.">
             <ShortcutRecorder value={s.shortcut} onChange={(shortcut) => updateSettings({ shortcut })} />
+          </Row>
+        </Section>
+
+        <Section icon={Sparkles} title="IA">
+          <ApiKeyField />
+          <Row label="Modelo">
+            <Segmented
+              value={s.aiModel}
+              options={[
+                { value: "claude-opus-5-5", label: "Opus 5.5" },
+                { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+                { value: "claude-haiku-5-5", label: "Haiku 5.5" },
+              ]}
+              onChange={(aiModel) => updateSettings({ aiModel })}
+            />
+          </Row>
+          <Row label="Raciocínio" hint="Mais profundo responde melhor, mas demora e custa mais">
+            <Segmented
+              value={s.aiEffort}
+              options={[
+                { value: "low", label: "Rápido" },
+                { value: "medium", label: "Equilibrado" },
+                { value: "high", label: "Profundo" },
+              ]}
+              onChange={(aiEffort) => updateSettings({ aiEffort })}
+            />
+          </Row>
+          <Row label="Cofre do Obsidian" hint="Pasta do cofre. A memória da IA fica em IA/Memória.">
+            <input
+              value={s.vaultPath}
+              onChange={(e) => updateSettings({ vaultPath: e.target.value })}
+              placeholder="C:\Users\você\Documents\Cofre"
+              spellCheck={false}
+              className={`w-64 ${inputClass}`}
+            />
+          </Row>
+          <Row label="Atalho do chat" hint="Abre a ilha direto na conversa">
+            <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
+          </Row>
+          <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
+            <button
+              onClick={() => invoke("open_action_log")}
+              className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+            >
+              Abrir
+            </button>
           </Row>
         </Section>
 
