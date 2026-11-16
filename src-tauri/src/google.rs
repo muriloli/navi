@@ -1,4 +1,4 @@
-//! Google Calendar for up to two accounts. Sign-in is OAuth for installed apps (loopback
+//! Google sign-in (Calendar and Gmail) for up to two accounts. Sign-in is OAuth for installed apps (loopback
 //! redirect + PKCE) with the user's own Google Cloud client; refresh tokens live in the
 //! Credential Manager, access tokens only in memory.
 
@@ -20,7 +20,7 @@ const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 const EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
-const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar.events";
+const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly";
 pub const CLIENT_SECRET: &str = "google_client_secret";
 const MAX_ACCOUNTS: usize = 2;
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(180);
@@ -192,7 +192,7 @@ pub fn google_disconnect(email: String) -> Result<(), String> {
     secrets::delete_secret(refresh_key(&email))
 }
 
-async fn access_token(email: &str) -> Result<String, String> {
+pub(crate) async fn access_token(email: &str) -> Result<String, String> {
     if let Some((token, until)) = TOKENS.lock().unwrap().as_ref().and_then(|c| c.get(email)) {
         if Instant::now() < *until {
             return Ok(token.clone());
@@ -252,7 +252,7 @@ pub(crate) fn utc_offset() -> String {
     format!("{sign}{:02}:{:02}", diff.abs() / 60, diff.abs() % 60)
 }
 
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+pub(crate) fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     tauri::async_runtime::block_on(future)
 }
 
@@ -326,7 +326,7 @@ pub async fn calendar_upcoming() -> Result<Vec<Upcoming>, String> {
     Ok(out)
 }
 
-fn account_for(input: &Value) -> Result<String, String> {
+pub(crate) fn account_for(input: &Value) -> Result<String, String> {
     let all = accounts();
     match opt(input, "account") {
         Some(a) => all.into_iter().find(|e| e.eq_ignore_ascii_case(a)).ok_or_else(|| format!("Conta {a} não está conectada")),

@@ -200,6 +200,7 @@ const TOOL_MODULES = [
   { id: "pc", label: "Controle do PC", hint: "Apps, janelas, volume; PowerShell e arquivos pedem confirmação" },
   { id: "claudeCode", label: "Claude Code", hint: "Listar sessões e enviar prompts para elas" },
   { id: "calendar", label: "Google Agenda", hint: "Ler eventos; criar evento pede confirmação" },
+  { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];
 
@@ -228,7 +229,7 @@ function GoogleCalendar() {
     <>
       <Row
         label="Client ID"
-        hint="console.cloud.google.com → novo projeto → ative a Google Calendar API → Tela de consentimento (Externo, adicione seus e-mails como testadores) → Credenciais → ID do cliente OAuth do tipo App para computador"
+        hint="console.cloud.google.com → novo projeto → ative a Google Calendar API e a Gmail API → Tela de consentimento (Externo, adicione seus e-mails como testadores) → Credenciais → ID do cliente OAuth do tipo App para computador"
       >
         <input
           value={clientId}
@@ -266,6 +267,16 @@ function GoogleCalendar() {
           </button>
         </Row>
       )}
+      {s.gmailMuted.map((sender) => (
+        <Row key={sender} label={sender} hint="Silenciado: não avisa na ilha">
+          <button
+            onClick={() => updateSettings({ gmailMuted: s.gmailMuted.filter((m) => m !== sender) })}
+            className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+          >
+            Reativar
+          </button>
+        </Row>
+      ))}
     </>
   );
 }
@@ -582,7 +593,7 @@ export function SettingsWindow() {
           <McpStatus />
         </Section>
 
-        <Section icon={CalendarDays} title="Google Agenda">
+        <Section icon={CalendarDays} title="Google (Agenda e Gmail)">
           <GoogleCalendar />
         </Section>
 

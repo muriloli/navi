@@ -2,6 +2,7 @@ mod ai;
 mod audio;
 mod claude_code;
 mod focus;
+mod gmail;
 mod google;
 mod island;
 mod mcp;
@@ -116,6 +117,7 @@ pub fn run() {
             google::google_connect,
             google::google_disconnect,
             google::calendar_upcoming,
+            gmail::gmail_new,
             claude_code::claude_sessions,
             obsidian::memory_graph,
             obsidian::memory_open,

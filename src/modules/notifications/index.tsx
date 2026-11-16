@@ -6,6 +6,7 @@ import { createStore } from "../../lib/store";
 import { showActivity } from "../../island/activities";
 import type { IslandModule } from "../types";
 import { watchAgenda } from "./agenda";
+import { watchGmail } from "./gmail";
 
 interface Notification {
   id: number;
@@ -106,6 +107,7 @@ export const notificationsModule: IslandModule = {
   height: 250,
   start() {
     watchAgenda();
+    watchGmail();
     listen<Omit<Notification, "receivedAt">>("notification://added", ({ payload }) => {
       const n = { ...payload, receivedAt: Date.now() };
       store.set((l) => [n, ...l].slice(0, MAX_KEPT));

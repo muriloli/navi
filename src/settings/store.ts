@@ -25,6 +25,7 @@ export interface Settings {
   voiceAutoStop: boolean;
   googleClientId: string;
   googleAccounts: string[];
+  gmailMuted: string[];
 }
 
 export const defaultSettings: Settings = {
@@ -50,6 +51,7 @@ export const defaultSettings: Settings = {
   voiceAutoStop: true,
   googleClientId: "",
   googleAccounts: [],
+  gmailMuted: [],
 };
 
 const store = createStore<Settings>(defaultSettings);
