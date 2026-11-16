@@ -32,6 +32,9 @@ npx tauri build
 - **Atalho global** (padrão `Alt+Shift+Space`) abre e fecha a ilha.
 - **Chat com o Claude**: aba IA, ou `Alt+Shift+C` de qualquer lugar. Enter envia, Shift+Enter quebra
   linha, Esc fecha.
+- **Foco**: timer de 5 a 45 min. Enquanto roda, liga o "Não incomodar" do Windows e desliga no fim
+  (só se foi o timer que ligou). Não há API pública para isso; a Navi usa o mesmo objeto COM interno
+  do painel Win+N (`src-tauri/src/focus.rs`), então pode quebrar numa atualização do Windows.
 - **Configurações**: ícone de engrenagem na ilha expandida ou no menu da bandeja.
   Posição (flutuante/notch), distância do topo, tamanho, cor de destaque (capa do álbum ou fixa),
   intensidade do brilho, cor automática (a pílula fica branca sobre fundos escuros), reduzir movimento, módulos ativos, atalho e iniciar com o Windows.
