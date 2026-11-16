@@ -20,6 +20,7 @@ export interface Settings {
   apps: Record<string, string>;
   mcpServers: Record<string, unknown>;
   claudeCodePermissionMode: "default" | "acceptEdits" | "plan";
+  focusDnd: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -40,6 +41,7 @@ export const defaultSettings: Settings = {
   apps: {},
   mcpServers: {},
   claudeCodePermissionMode: "acceptEdits",
+  focusDnd: true,
 };
 
 const store = createStore<Settings>(defaultSettings);
@@ -49,6 +51,7 @@ invoke<Partial<Settings>>("load_settings").then(set);
 listen<Partial<Settings>>("settings://changed", (e) => set(e.payload));
 
 export const useSettings = store.use;
+export const getSettings = store.get;
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 

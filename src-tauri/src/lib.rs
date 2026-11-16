@@ -1,6 +1,7 @@
 mod ai;
 mod audio;
 mod claude_code;
+mod focus;
 mod island;
 mod mcp;
 mod media;
@@ -61,7 +62,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "settings" => {
                 let _ = show_settings(app);
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                let _ = focus::focus_dnd_end();
+                app.exit(0);
+            }
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -107,6 +111,8 @@ pub fn run() {
             ai::ai_confirm,
             ai::open_action_log,
             claude_code::claude_sessions,
+            focus::focus_dnd_begin,
+            focus::focus_dnd_end,
             mcp::mcp_status,
         ])
         .setup(|app| {

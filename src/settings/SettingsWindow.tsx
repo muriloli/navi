@@ -386,6 +386,9 @@ export function SettingsWindow() {
         </Section>
 
         <Section icon={Power} title="Sistema">
+          <Row label="Não incomodar durante o foco" hint="Liga o Não incomodar do Windows enquanto o timer de foco roda">
+            <Toggle checked={s.focusDnd} onChange={(focusDnd) => updateSettings({ focusDnd })} />
+          </Row>
           <Row label="Iniciar com o Windows">
             <Toggle
               checked={autostart}

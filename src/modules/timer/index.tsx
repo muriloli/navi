@@ -1,9 +1,11 @@
 import { motion } from "motion/react";
+import { invoke } from "@tauri-apps/api/core";
 import { Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { createStore } from "../../lib/store";
 import { useNow } from "../../lib/useNow";
 import { showActivity } from "../../island/activities";
 import type { IslandModule } from "../types";
+import { getSettings } from "../../settings/store";
 
 const TIMER_COLOR = "#FF9F0A";
 const PRESETS = [5, 15, 25, 45];
@@ -44,13 +46,18 @@ function run(ms: number) {
   store.set((t) => ({ ...t, endsAt: Date.now() + ms, pausedMs: 0 }));
   finishTimeout = setTimeout(() => {
     store.set({ totalMs: 0, endsAt: null, pausedMs: 0 });
+    endDnd();
     chime();
     showActivity({ id: "timer:done", width: 300, height: 56, durationMs: 5000, content: <DoneActivity /> });
   }, ms);
 }
 
+// Rust only turns DND off if the timer was the one that turned it on.
+const endDnd = () => invoke("focus_dnd_end").catch(console.warn);
+
 const timer = {
   start: (minutes: number) => {
+    if (getSettings().focusDnd) invoke("focus_dnd_begin").catch(console.warn);
     store.set({ totalMs: minutes * 60_000, endsAt: null, pausedMs: 0 });
     run(minutes * 60_000);
   },
@@ -62,6 +69,7 @@ const timer = {
   reset: () => {
     clearTimeout(finishTimeout);
     store.set({ totalMs: 0, endsAt: null, pausedMs: 0 });
+    endDnd();
   },
 };
 
