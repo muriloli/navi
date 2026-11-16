@@ -27,23 +27,21 @@ interface Body {
 }
 
 const POLL_MS = 5000;
-const RECENT_MS = 24 * 3600_000;
-const LABELED_HUBS = 14;
+const LABELED_HUBS = 6;
 
 const GROUPS = [
-  { key: "Perfil", label: "Perfil", color: [255, 214, 120] },
-  { key: "Projetos", label: "Projetos", color: [167, 139, 250] },
-  { key: "Stack", label: "Stack", color: [94, 234, 212] },
-  { key: "Clientes", label: "Clientes", color: [251, 146, 60] },
-  { key: "Diário", label: "Diário", color: [244, 114, 182] },
-  { key: "", label: "Suas notas", color: [148, 163, 184] },
+  { key: "Perfil", label: "Perfil", color: "234,179,8" },
+  { key: "Projetos", label: "Projetos", color: "139,92,246" },
+  { key: "Stack", label: "Stack", color: "20,184,166" },
+  { key: "Clientes", label: "Clientes", color: "244,63,94" },
+  { key: "Diário", label: "Diário", color: "59,130,246" },
 ] as const;
 
+/** Color group of a memory note, from its folder under IA/Memória; null for the user's own notes and ghosts. */
 const groupOf = (n: GraphNode) => {
-  if (!n.exists) return null;
-  if (!n.memory) return GROUPS[5];
+  if (!n.exists || !n.memory) return null;
   const sub = n.id.split("/")[2] ?? "";
-  return GROUPS.find((g) => g.key && sub.startsWith(g.key)) ?? GROUPS[1];
+  return GROUPS.find((g) => sub.startsWith(g.key)) ?? GROUPS[1];
 };
 
 // Positions survive tab switches, so the graph doesn't re-explode every time it's opened.
@@ -121,16 +119,14 @@ function step(graph: Graph, alpha: number) {
     b.vz -= dz * f;
   }
   for (const b of list) {
-    b.vx = (b.vx - b.x * 0.01 * alpha) * 0.8;
-    b.vy = (b.vy - b.y * 0.01 * alpha) * 0.8;
-    b.vz = (b.vz - b.z * 0.01 * alpha) * 0.8;
+    b.vx = (b.vx - b.x * 0.004 * alpha) * 0.8;
+    b.vy = (b.vy - b.y * 0.004 * alpha) * 0.8;
+    b.vz = (b.vz - b.z * 0.004 * alpha) * 0.8;
     b.x += b.vx;
     b.y += b.vy;
     b.z += b.vz;
   }
 }
-
-const rgba = (c: readonly number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 function MemoryTab() {
   const [graph, setGraph] = useState<Graph | null>(null);
@@ -169,8 +165,8 @@ function MemoryTab() {
     const hubs = new Set(
       [...graph.nodes].sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0)).slice(0, LABELED_HUBS).map((n) => n.id),
     );
-    const radius = (id: string) => 1.6 + Math.sqrt(degree.get(id) ?? 0) * 0.9;
-    const groups = new Map(graph.nodes.map((n) => [n.id, groupOf(n)]));
+    const colors = new Map(graph.nodes.map((n) => [n.id, groupOf(n)?.color]));
+    const radius = (id: string) => 1.8 + Math.sqrt(degree.get(id) ?? 0) * 0.5;
 
     let alpha = 1;
     let yaw = 0;
@@ -179,8 +175,8 @@ function MemoryTab() {
     let fit = 1;
     let hover: string | null = null;
     let drag: { x: number; y: number; moved: boolean } | null = null;
-    let idleSince = 0;
     let frame = 0;
+    // s scales dot size: perspective and a gentler share of the zoom, never the layout's fit.
     let projected: { n: GraphNode; x: number; y: number; z: number; s: number }[] = [];
 
     const draw = (now: number) => {
@@ -188,7 +184,6 @@ function MemoryTab() {
         step(graph, alpha);
         alpha *= 0.99;
       }
-      if (!drag && now - idleSince > 1500) yaw += 0.0018;
 
       const w = el.clientWidth;
       const h = el.clientHeight;
@@ -203,8 +198,8 @@ function MemoryTab() {
       const all = graph.nodes.map((n) => bodies.get(n.id)!);
       const c = all.reduce((acc, b) => [acc[0] + b.x, acc[1] + b.y, acc[2] + b.z], [0, 0, 0]).map((v) => v / Math.max(all.length, 1));
       const extent = Math.max(20, ...all.map((b) => Math.hypot(b.x - c[0], b.y - c[1], b.z - c[2])));
-      fit += ((Math.min(w, h) * 0.46) / extent - fit) * 0.06;
-      const camera = extent * 3;
+      fit += ((Math.min(w, h) * 0.5) / extent - fit) * 0.06;
+      const camera = extent * 4;
       const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
 
       projected = graph.nodes.map((n) => {
@@ -216,21 +211,22 @@ function MemoryTab() {
         const z1 = x0 * sy + z0 * cy;
         const y2 = y0 * cp - z1 * sp;
         const z2 = y0 * sp + z1 * cp;
-        const s = (camera / (camera + z2)) * fit * zoom;
-        return { n, x: w / 2 + x1 * s, y: h / 2 + y2 * s, z: z2, s };
+        const k = camera / (camera + z2);
+        return { n, x: w / 2 + x1 * k * fit * zoom, y: h / 2 + y2 * k * fit * zoom, z: z2, s: k * Math.sqrt(zoom) };
       });
       const at = new Map(projected.map((p) => [p.n.id, p]));
       const depth = (z: number) => 0.35 + 0.65 * (1 - (z + extent) / (2 * extent));
       const near = new Set(hover ? graph.links.filter((l) => l.includes(hover!)).flat() : []);
 
-      ctx.lineWidth = 0.7;
+      const fg = getComputedStyle(el).getPropertyValue("--fg").trim().split(/\s+/).join(",");
+      ctx.lineWidth = 0.6;
       for (const [s, t] of graph.links) {
         const a = at.get(s);
         const b = at.get(t);
         if (!a || !b) continue;
         const lit = hover && (s === hover || t === hover);
         const d = depth((a.z + b.z) / 2);
-        ctx.strokeStyle = lit ? "rgba(255,255,255,0.75)" : `rgba(190,200,255,${(hover ? 0.05 : 0.16) * d})`;
+        ctx.strokeStyle = `rgba(${fg},${(lit ? 0.45 : hover ? 0.04 : 0.1) * d})`;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -239,49 +235,22 @@ function MemoryTab() {
 
       for (const p of [...projected].sort((a, b) => b.z - a.z)) {
         const { n } = p;
-        const g = groups.get(n.id);
-        const color = g?.color ?? [120, 120, 130];
         const grow = Math.min(1, Math.max(0, (now - bodies.get(n.id)!.born) / 700));
         const r = radius(n.id) * p.s * (1 - (1 - grow) ** 3);
         if (r <= 0) continue;
         const d = depth(p.z);
         const dim = hover && hover !== n.id && !near.has(n.id) ? 0.15 : 1;
-        const a = d * dim;
-
-        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.2);
-        glow.addColorStop(0, rgba(color, 0.45 * a));
-        glow.addColorStop(1, rgba(color, 0));
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        const core = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
-        core.addColorStop(0, rgba([255, 255, 255], a));
-        core.addColorStop(0.35, rgba(color, a));
-        core.addColorStop(1, rgba(color.map((v) => v * 0.45), a));
-        ctx.fillStyle = core;
+        const color = colors.get(n.id);
+        ctx.fillStyle = color ? `rgba(${color},${0.9 * d * dim})` : `rgba(${fg},${(n.exists ? 0.6 : 0.25) * d * dim})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
 
-        if (n.exists && Date.now() - n.modified < RECENT_MS) {
-          ctx.strokeStyle = rgba(color, (0.35 + Math.sin(now / 350) * 0.25) * a);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r + 2 + (Math.sin(now / 350) + 1) * 1.5, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.lineWidth = 0.7;
-        }
-
-        if (hover === n.id || near.has(n.id) || (!hover && hubs.has(n.id) && d > 0.55)) {
-          ctx.font = `${hover === n.id ? 600 : 500} ${Math.round(9 + d * 3)}px system-ui`;
+        if (hover === n.id || near.has(n.id) || (!hover && hubs.has(n.id) && d > 0.6)) {
+          ctx.font = `${hover === n.id ? 600 : 400} 10.5px system-ui`;
           ctx.textAlign = "center";
-          ctx.fillStyle = `rgba(255,255,255,${hover === n.id ? 1 : 0.8 * d * dim})`;
-          ctx.shadowColor = "rgba(0,0,0,0.9)";
-          ctx.shadowBlur = 4;
-          ctx.fillText(n.name, p.x, p.y + r + 12);
-          ctx.shadowBlur = 0;
+          ctx.fillStyle = `rgba(${fg},${hover === n.id ? 0.9 : 0.5 * d})`;
+          ctx.fillText(n.name, p.x, p.y + r + 11);
         }
       }
       frame = requestAnimationFrame(draw);
@@ -314,7 +283,6 @@ function MemoryTab() {
         pitch = Math.max(-1.4, Math.min(1.4, pitch + dy * 0.008));
         drag.x = e.clientX;
         drag.y = e.clientY;
-        idleSince = performance.now();
         return;
       }
       const n = pick(e);
@@ -328,7 +296,6 @@ function MemoryTab() {
         if (n?.exists) invoke("memory_open", { id: n.id }).catch((err) => setError(String(err)));
       }
       drag = null;
-      idleSince = performance.now();
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -373,26 +340,23 @@ function MemoryTab() {
         </span>
         {last > 0 && <span className="ml-auto">atualizado {ago(last)}</span>}
       </div>
-      <div
-        className="relative mt-2 min-h-0 flex-1 overflow-hidden rounded-2xl"
-        style={{ background: "radial-gradient(ellipse at 50% 40%, #161629 0%, #0a0a14 55%, #050508 100%)" }}
-      >
+      <div className="relative mt-2 min-h-0 flex-1 overflow-hidden rounded-2xl bg-white/[0.03]">
         <canvas ref={canvas} className="h-full w-full" />
-        <div className="pointer-events-none absolute right-3 top-2 flex gap-2.5 text-[10px]" style={{ color: "rgba(255,255,255,0.55)" }}>
+        <div className="pointer-events-none absolute right-3 top-2 flex gap-2.5 text-[10px] text-white/45">
           {present.map((g) => (
-            <span key={g.label} className="flex items-center gap-1">
-              <i className="h-1.5 w-1.5 rounded-full" style={{ background: rgba(g.color, 1) }} />
+            <span key={g.key} className="flex items-center gap-1">
+              <i className="h-1.5 w-1.5 rounded-full" style={{ background: `rgb(${g.color})` }} />
               {g.label}
             </span>
           ))}
         </div>
         {hovered && (
-          <div className="pointer-events-none absolute bottom-2 left-3 text-[11px]" style={{ color: "rgba(255,255,255,0.65)" }}>
+          <div className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-white/50">
             {hovered.exists ? `${hovered.id} · editado ${ago(hovered.modified)}` : `${hovered.name} · ainda não existe`}
           </div>
         )}
         {(error || (graph && !notes.length)) && (
-          <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12.5px]" style={{ color: "rgba(255,255,255,0.55)" }}>
+          <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-[12.5px] text-white/40">
             {error || "O cofre está vazio. As notas aparecem aqui conforme a IA aprende."}
           </div>
         )}

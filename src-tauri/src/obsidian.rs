@@ -319,7 +319,8 @@ pub fn memory_graph() -> Result<Graph, String> {
 pub fn memory_open(id: String) -> Result<(), String> {
     let path = resolve(&vault()?, &id)?;
     let url = reqwest::Url::parse_with_params("obsidian://open", &[("path", path.to_string_lossy())]).map_err(|e| e.to_string())?;
-    crate::pc::shell_open(url.as_str()).map(|_| ())
+    // Form encoding turns spaces into `+`, which Obsidian doesn't decode; real `+` is already `%2B`.
+    crate::pc::shell_open(&url.as_str().replace('+', "%20")).map(|_| ())
 }
 
 #[cfg(test)]
