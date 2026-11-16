@@ -61,7 +61,7 @@ duradouro, ligando notas com `[[links]]`. A busca é por texto e #tag (embedding
 direto (buscar, ler, acrescentar numa nota); ações sensíveis (substituir uma nota existente)
 mostram um cartão de confirmação na própria ilha e só rodam se você permitir (sem resposta em 2
 minutos conta como negado). As gravações ficam presas a `IA/Memória/` e nenhum caminho sai do
-cofre. Toda chamada de ferramenta vai para `%APPDATA%\Ilhactions.log` (uma linha JSON por ação,
+cofre. Toda chamada de ferramenta vai para `%APPDATA%\Ilha\actions.log` (uma linha JSON por ação,
 com data, entrada, nível, decisão e resultado); o botão "Log de ações" abre o arquivo.
 
 **Por que o agente roda em Rust.** O loop do chat (chamada à API, streaming, execução das
@@ -71,6 +71,49 @@ ilha por um `Channel` do Tauri. Como não existe SDK oficial da Anthropic para R
 HTTP + SSE direto (`src-tauri/src/ai/anthropic.rs`), atrás de um trait `Provider`
 (`ai/provider.rs`) para outros provedores entrarem depois. Os pedidos usam o fallback do servidor
 (`fallbacks: "default"`): se o modelo recusar por política, a API tenta outro modelo na mesma chamada.
+
+## Ferramentas da IA (Fase 3)
+
+Ligue e desligue cada grupo em Configurações → Ferramentas da IA. Desligar um grupo também esconde
+as ferramentas dele do modelo.
+
+| Grupo | Ferramentas | Nível |
+|---|---|---|
+| Memória | buscar, ler, listar, anotar | seguro; substituir nota pede confirmação |
+| Controle do PC | abrir app, abrir pasta/arquivo/link, listar e focar janelas, volume | seguro |
+| | abrir executável/script, PowerShell, mover, mandar para a Lixeira | **pede confirmação** |
+| Mídia | o que está tocando, play/pause, próxima, anterior | seguro (segue o módulo Música) |
+| Claude Code | listar sessões, enviar prompt, abrir sessão nova | listar é seguro; enviar **pede confirmação** |
+| MCP | tudo o que os servidores configurados oferecem | **toda chamada pede confirmação** |
+
+**Apps.** `open_app` procura o nome nos atalhos do Menu Iniciar. Para nomes próprios, defina
+apelidos em Configurações → Ferramentas da IA → Apps (`{"softexpert": "https://…"}`).
+
+**Claude Code.** A Navi não tenta entender os seus projetos: ela lê as sessões em
+`~/.claude/projects` (CLI, VS Code e app desktop), escolhe a certa pelo título e pela pasta e
+manda o pedido com `claude -p --resume <sessão>` na pasta do projeto, em segundo plano. Quando a
+sessão termina, a ilha mostra um aviso com o começo da resposta. As permissões da sessão vêm de
+Configurações (só planejar, só ler ou editar arquivos; o padrão é editar arquivos). Comandos de
+terminal que a sessão não tenha liberados ficam negados, porque não há ninguém para aprovar.
+Se a mesma sessão estiver aberta no VS Code ou no app, recarregue-a para ver a troca nova.
+
+**MCP.** Cliente stdio no mesmo formato do Claude Desktop, em Configurações → Ferramentas da IA →
+Servidores MCP. As ferramentas aparecem para o modelo como `mcp__<servidor>__<ferramenta>`.
+É por aqui que entram **Slack**, **SoftExpert** e afins, sem código novo na Navi: basta configurar
+o servidor MCP correspondente.
+
+```json
+{
+  "slack": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-slack"], "env": { "SLACK_BOT_TOKEN": "xoxb-…", "SLACK_TEAM_ID": "T…" } }
+}
+```
+
+> Tokens no `env` ficam no `settings.json`, em texto. Prefira servidores que leem a chave de
+> variáveis de ambiente do usuário ou do Gerenciador de Credenciais.
+
+**Criar uma ferramenta.** Num arquivo Rust do módulo, exporte `pub const TOOLS: &[Tool]` (veja
+`pc.rs`) e acrescente o grupo em `MODULES` em `ai/tools.rs`. Confirmação e log valem
+automaticamente.
 
 ## Como funciona
 
@@ -103,7 +146,10 @@ src-tauri/src/
   notifications.rs, settings.rs, shortcut.rs
   secrets.rs     Gerenciador de Credenciais do Windows
   obsidian.rs    memória no cofre
-  ai/            loop do chat, provider Anthropic, ferramentas (permissão + log)
+  pc.rs          controle do PC
+  claude_code.rs sessões do Claude Code
+  mcp.rs         cliente MCP (stdio)
+  ai/            loop do chat, provider Anthropic, registro de ferramentas (permissão + log)
 ```
 
 ## Criar um módulo
@@ -138,9 +184,7 @@ export const exemploModule: IslandModule = {
 2. Adicione-o à lista em `src/modules/index.ts`. Ele aparece como aba na ilha e com um
    interruptor em Configurações → Módulos.
 
-3. Para dar uma ferramenta ao Claude, acrescente um `Tool` em `src-tauri/src/ai/tools.rs`: nome,
-   descrição, JSON Schema, `level` (seguro ou sensível, decidido por chamada) e `run`. A confirmação
-   na ilha e o log valem automaticamente para ela.
+3. Para dar uma ferramenta ao Claude, veja "Criar uma ferramenta" acima.
 
 4. Se precisar de algo nativo, crie um `#[tauri::command]` num arquivo em `src-tauri/src/`,
    registre-o em `generate_handler!` no `lib.rs` e chame com `invoke` no frontend.
@@ -151,8 +195,11 @@ export const exemploModule: IslandModule = {
 
 - [x] Fase 1 — redesign da ilha, morph com mola, estados, Live Activities, música via SMTC, configurações
 - [x] Fase 2 — chat com Claude (streaming + tool calling), memória no Obsidian, permissões e log
-- [ ] Fase 3 — tool registry, permissões e log, cliente MCP, controle do PC
-- [ ] Fase 4 — integrações (Claude Code, Slack, SoftExpert…)
+- [x] Fase 3 — registro de ferramentas por módulo, cliente MCP, controle do PC com confirmação
+- [x] Fase 4 — orquestração do Claude Code, mídia pela IA, Slack/SoftExpert via MCP, nome Navi
+- [ ] Depois — Spotify Web API (buscar e tocar uma música específica; precisa de um app OAuth no
+  Spotify), instalador MSIX (libera as notificações), busca por embeddings na memória,
+  visualizador com áudio real
 
 ## Limitações conhecidas
 
