@@ -30,10 +30,47 @@ npx tauri build
 
 - **Hover** na pílula expande; tirar o mouse recolhe.
 - **Atalho global** (padrão `Alt+Shift+Space`) abre e fecha a ilha.
+- **Chat com o Claude**: aba IA, ou `Ctrl+Alt+Space` de qualquer lugar. Enter envia, Shift+Enter quebra
+  linha, Esc fecha.
 - **Configurações**: ícone de engrenagem na ilha expandida ou no menu da bandeja.
   Posição (flutuante/notch), distância do topo, tamanho, cor de destaque (capa do álbum ou fixa),
   intensidade do brilho, cor automática (a pílula fica branca sobre fundos escuros), reduzir movimento, módulos ativos, atalho e iniciar com o Windows.
   As configurações ficam em `%APPDATA%\Ilha\settings.json`.
+
+## IA (chat + memória)
+
+Em Configurações → IA:
+
+1. **Chave da API da Anthropic** (console.anthropic.com). Ela vai direto para o
+   **Gerenciador de Credenciais do Windows** (procure "Ilha" em Credenciais do Windows); não fica em
+   arquivo e o frontend não consegue lê-la de volta.
+2. **Modelo** (Opus 5.5 por padrão) e **raciocínio** (rápido, equilibrado ou profundo).
+3. **Cofre do Obsidian**: a pasta do cofre. Na primeira conversa a Ilha cria:
+
+```
+IA/Memória/
+  Perfil.md          quem você é, preferências (vai inteiro no contexto de toda conversa)
+  Projetos/<Nome>.md uma nota por projeto
+  Diário/AAAA-MM-DD.md
+```
+
+O Claude consulta a memória antes de responder sobre você ou seus projetos e anota o que for
+duradouro, ligando notas com `[[links]]`. A busca é por texto e #tag (embeddings ficam para depois).
+
+**Segurança.** Cada ferramenta declara um nível de permissão por chamada: ações seguras rodam
+direto (buscar, ler, acrescentar numa nota); ações sensíveis (substituir uma nota existente)
+mostram um cartão de confirmação na própria ilha e só rodam se você permitir (sem resposta em 2
+minutos conta como negado). As gravações ficam presas a `IA/Memória/` e nenhum caminho sai do
+cofre. Toda chamada de ferramenta vai para `%APPDATA%\Ilhactions.log` (uma linha JSON por ação,
+com data, entrada, nível, decisão e resultado); o botão "Log de ações" abre o arquivo.
+
+**Por que o agente roda em Rust.** O loop do chat (chamada à API, streaming, execução das
+ferramentas) fica no processo nativo, não no webview: a chave nunca chega ao JavaScript, e
+permissão e log ficam num único ponto que a interface não consegue contornar. O streaming chega à
+ilha por um `Channel` do Tauri. Como não existe SDK oficial da Anthropic para Rust, a chamada é
+HTTP + SSE direto (`src-tauri/src/ai/anthropic.rs`), atrás de um trait `Provider`
+(`ai/provider.rs`) para outros provedores entrarem depois. Os pedidos usam o fallback do servidor
+(`fallbacks: "default"`): se o modelo recusar por política, a API tenta outro modelo na mesma chamada.
 
 ## Como funciona
 
@@ -64,6 +101,9 @@ src-tauri/src/
   audio.rs       volume do sistema
   system.rs      CPU/RAM, bateria, brilho, autostart
   notifications.rs, settings.rs, shortcut.rs
+  secrets.rs     Gerenciador de Credenciais do Windows
+  obsidian.rs    memória no cofre
+  ai/            loop do chat, provider Anthropic, ferramentas (permissão + log)
 ```
 
 ## Criar um módulo
@@ -98,7 +138,11 @@ export const exemploModule: IslandModule = {
 2. Adicione-o à lista em `src/modules/index.ts`. Ele aparece como aba na ilha e com um
    interruptor em Configurações → Módulos.
 
-3. Se precisar de algo nativo, crie um `#[tauri::command]` num arquivo em `src-tauri/src/`,
+3. Para dar uma ferramenta ao Claude, acrescente um `Tool` em `src-tauri/src/ai/tools.rs`: nome,
+   descrição, JSON Schema, `level` (seguro ou sensível, decidido por chamada) e `run`. A confirmação
+   na ilha e o log valem automaticamente para ela.
+
+4. Se precisar de algo nativo, crie um `#[tauri::command]` num arquivo em `src-tauri/src/`,
    registre-o em `generate_handler!` no `lib.rs` e chame com `invoke` no frontend.
    Para eventos contínuos, emita do Rust com `app.emit("modulo://evento", payload)` e
    escute com `listen` no `start()`.
@@ -106,7 +150,7 @@ export const exemploModule: IslandModule = {
 ## Roadmap
 
 - [x] Fase 1 — redesign da ilha, morph com mola, estados, Live Activities, música via SMTC, configurações
-- [ ] Fase 2 — chat com Claude (streaming + tool calling) e memória no Obsidian
+- [ ] Fase 2 — chat com Claude (streaming + tool calling) e memória no Obsidian *(implementada, em teste)*
 - [ ] Fase 3 — tool registry, permissões e log, cliente MCP, controle do PC
 - [ ] Fase 4 — integrações (Claude Code, Slack, SoftExpert…)
 
