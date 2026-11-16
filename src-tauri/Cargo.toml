@@ -47,3 +47,7 @@ features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ]
+
+# Dependencies without debug info: the build cache shrinks from ~14 GB to a few GB.
+[profile.dev.package."*"]
+debug = false
