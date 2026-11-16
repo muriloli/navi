@@ -150,7 +150,7 @@ export const exemploModule: IslandModule = {
 ## Roadmap
 
 - [x] Fase 1 — redesign da ilha, morph com mola, estados, Live Activities, música via SMTC, configurações
-- [ ] Fase 2 — chat com Claude (streaming + tool calling) e memória no Obsidian *(implementada, em teste)*
+- [x] Fase 2 — chat com Claude (streaming + tool calling), memória no Obsidian, permissões e log
 - [ ] Fase 3 — tool registry, permissões e log, cliente MCP, controle do PC
 - [ ] Fase 4 — integrações (Claude Code, Slack, SoftExpert…)
 
