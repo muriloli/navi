@@ -4,10 +4,16 @@ use super::provider::{Provider, Stop, ToolCall, ToolOutput, ToolSpec, Turn};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::io::Write;
+use std::sync::LazyLock;
 
 const API_URL: &str = "https://api.anthropic.com/v1/messages";
 const API_VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 64000;
+
+/// One client for the whole app: its connection pool keeps the TLS session to the API alive
+/// between messages, instead of a new handshake for every one.
+static HTTP: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
 
 pub struct Anthropic {
     http: reqwest::Client,
@@ -18,7 +24,7 @@ pub struct Anthropic {
 
 impl Anthropic {
     pub fn new(key: String, model: String, effort: String) -> Self {
-        Self { http: reqwest::Client::new(), key, model, effort }
+        Self { http: HTTP.clone(), key, model, effort }
     }
 
     fn body(&self, system: &str, tools: &[ToolSpec], history: &[Value]) -> Value {
@@ -79,6 +85,32 @@ struct Assembler {
     tool_json: HashMap<usize, String>,
     invalid: HashMap<String, String>,
     stop: Option<String>,
+    /// Token counts of the turn: input and cache figures from `message_start`, output from `message_delta`.
+    usage: serde_json::Map<String, Value>,
+}
+
+/// Appends the turn's token usage to `%APPDATA%\Ilha\usage.log` (JSON Lines), so cache hits can
+/// be checked: `cache_read_input_tokens` stays at zero when something is invalidating the prefix.
+fn log_usage(model: &str, usage: &serde_json::Map<String, Value>) {
+    if usage.is_empty() {
+        return;
+    }
+    let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let entry = json!({
+        "time": super::local_timestamp(),
+        "model": model,
+        "input_tokens": count("input_tokens"),
+        "cache_read_input_tokens": count("cache_read_input_tokens"),
+        "cache_creation_input_tokens": count("cache_creation_input_tokens"),
+        "output_tokens": count("output_tokens"),
+    });
+    let path = crate::settings::data_dir().join("usage.log");
+    let written = std::fs::create_dir_all(crate::settings::data_dir())
+        .and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(&path))
+        .and_then(|mut f| writeln!(f, "{entry}"));
+    if let Err(e) = written {
+        eprintln!("[ilha] failed to write {}: {e}", path.display());
+    }
 }
 
 fn append(block: &mut Value, field: &str, piece: &str) {
@@ -126,7 +158,15 @@ impl Assembler {
                     }
                 }
             }
+            "message_start" => {
+                if let Some(usage) = data["message"]["usage"].as_object() {
+                    self.usage.extend(usage.clone());
+                }
+            }
             "message_delta" => {
+                if let Some(usage) = data["usage"].as_object() {
+                    self.usage.extend(usage.clone());
+                }
                 if let Some(reason) = data["delta"]["stop_reason"].as_str() {
                     self.stop = Some(reason.to_owned());
                 }
@@ -239,6 +279,7 @@ impl Provider for Anthropic {
                 assembler.event(&data, on_text)?;
             }
         }
+        log_usage(&self.model, &assembler.usage);
         Ok(assembler.finish())
     }
 }

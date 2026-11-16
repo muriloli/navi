@@ -48,6 +48,13 @@ impl Rect {
 static ISLAND_RECT: Mutex<Rect> = Mutex::new(Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 });
 
 static BACKDROP_DARK: AtomicBool = AtomicBool::new(false);
+/// Mirrors the `adaptiveColor` setting: the backdrop is only sampled while something uses it.
+static ADAPTIVE_COLOR: AtomicBool = AtomicBool::new(true);
+
+/// Keeps the backdrop sampling in step with the `adaptiveColor` setting (on unless set to false).
+pub fn apply(settings: &serde_json::Value) {
+    ADAPTIVE_COLOR.store(settings["adaptiveColor"].as_bool() != Some(false), Ordering::Relaxed);
+}
 
 #[tauri::command]
 pub fn set_island_rect(rect: Rect) {
@@ -181,7 +188,7 @@ pub fn start(app: &AppHandle) {
 
             let Some((origin, scale)) = placement else { continue };
 
-            if tick % 30 == 0 && !fullscreen {
+            if tick % 30 == 0 && !fullscreen && ADAPTIVE_COLOR.load(Ordering::Relaxed) {
                 if let Some(luma) = backdrop_luma(origin, scale) {
                     let was = BACKDROP_DARK.load(Ordering::Relaxed);
                     let dark = if was { luma < DARK_EXIT } else { luma < DARK_ENTER };

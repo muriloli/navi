@@ -196,7 +196,11 @@ export function Island() {
   const notch = settings.position === "notch";
   const top = notch ? 0 : settings.offsetY;
   const { scale } = settings;
-  const radius = mode === "expanded" ? 32 : Math.min(size.h / 2, 28);
+  // The radius used to be animated per mode (32 expanded, flat top in notch), from a number
+  // (17) to a string ("17px"). That spring computed NaN, never settled and re-rendered the
+  // pill on every frame forever, and the browser dropped the invalid value, so the pill
+  // always showed 17px. A fixed radius keeps that look without the runaway animation.
+  const radius = COMPACT_HEIGHT / 2;
 
   useEffect(() => {
     const rect =
@@ -228,13 +232,13 @@ export function Island() {
           x: "-50%",
           scale,
           transformOrigin: "50% 0%",
+          borderRadius: radius,
           ...(light && ({ "--fg": "0 0 0", "--bg": "255 255 255" } as React.CSSProperties)),
         }}
-        initial={{ width: COMPACT_HEIGHT, height: COMPACT_HEIGHT, borderRadius: COMPACT_HEIGHT / 2, opacity: 0 }}
+        initial={{ width: COMPACT_HEIGHT, height: COMPACT_HEIGHT, opacity: 0 }}
         animate={{
           width: size.w,
           height: size.h,
-          borderRadius: notch ? `0px 0px ${radius}px ${radius}px` : `${radius}px`,
           y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
           opacity: mode === "hidden" ? 0 : 1,
           boxShadow,

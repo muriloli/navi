@@ -153,6 +153,7 @@ pub fn run() {
             build_tray(handle)?;
             shortcut::apply(handle, &settings::read());
             wake::apply(handle, &settings::read());
+            island::apply(&settings::read());
             island::start(handle);
             media::start(handle);
             audio::start(handle);
