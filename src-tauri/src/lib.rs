@@ -1,9 +1,12 @@
 mod ai;
 mod audio;
+mod claude_code;
 mod island;
+mod mcp;
 mod media;
 mod notifications;
 mod obsidian;
+mod pc;
 mod secrets;
 mod settings;
 mod shortcut;
@@ -103,6 +106,8 @@ pub fn run() {
             ai::ai_reset,
             ai::ai_confirm,
             ai::open_action_log,
+            claude_code::claude_sessions,
+            mcp::mcp_status,
         ])
         .setup(|app| {
             let handle = app.handle();
@@ -112,6 +117,7 @@ pub fn run() {
             media::start(handle);
             audio::start(handle);
             notifications::start(handle);
+            claude_code::start(handle);
             Ok(())
         })
         .run(tauri::generate_context!())

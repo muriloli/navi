@@ -23,20 +23,20 @@ pub enum Level {
 }
 
 pub struct Tool {
-    name: &'static str,
-    description: &'static str,
-    schema: fn() -> Value,
-    level: fn(&Value) -> Level,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub schema: fn() -> Value,
+    pub level: fn(&Value) -> Level,
     /// Short human description, shown on the island and in confirmations.
-    describe: fn(&Value) -> String,
-    run: fn(&Value) -> Result<String, String>,
+    pub describe: fn(&Value) -> String,
+    pub run: fn(&Value) -> Result<String, String>,
 }
 
-fn arg<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
+pub fn arg<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
     input[key].as_str().ok_or_else(|| format!("Parâmetro obrigatório ausente ou inválido: {key}"))
 }
 
-fn opt<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+pub fn opt<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input[key].as_str().filter(|s| !s.trim().is_empty())
 }
 
@@ -47,7 +47,7 @@ fn write_mode(input: &Value) -> Result<&str, String> {
     }
 }
 
-const TOOLS: &[Tool] = &[
+const MEMORY: &[Tool] = &[
     Tool {
         name: "memory_search",
         description: "Busca texto ou #tag nas notas do cofre do Obsidian do usuário (nome do arquivo e conteúdo, sem diferenciar maiúsculas). Retorna caminhos e linhas encontradas. Use antes de responder sobre o usuário, seus projetos ou algo que ele já tenha contado.",
@@ -115,11 +115,26 @@ const TOOLS: &[Tool] = &[
     },
 ];
 
+/// Tools grouped by the module that contributes them; the ids match `settings.modules`,
+/// so turning a module off in Configurações also hides its tools from the model.
+const MODULES: &[(&str, &[Tool])] = &[("memory", MEMORY), ("pc", crate::pc::TOOLS), ("claudeCode", crate::claude_code::TOOLS)];
+
+pub fn enabled(module: &str) -> bool {
+    crate::settings::read()["modules"][module].as_bool() != Some(false)
+}
+
+fn registry() -> impl Iterator<Item = &'static Tool> {
+    MODULES.iter().filter(|(id, _)| enabled(id)).flat_map(|(_, tools)| tools.iter())
+}
+
 pub fn specs() -> Vec<ToolSpec> {
-    TOOLS
-        .iter()
-        .map(|t| ToolSpec { name: t.name, description: t.description, input_schema: (t.schema)() })
-        .collect()
+    let mut specs: Vec<ToolSpec> = registry()
+        .map(|t| ToolSpec { name: t.name.into(), description: t.description.into(), input_schema: (t.schema)() })
+        .collect();
+    if enabled("mcp") {
+        specs.extend(crate::mcp::specs());
+    }
+    specs
 }
 
 static PENDING: Mutex<Option<HashMap<u64, oneshot::Sender<bool>>>> = Mutex::new(None);
@@ -191,19 +206,24 @@ pub async fn execute(call: ToolCall, events: &Channel<AiEvent>) -> ToolOutput {
             return output;
         }
     };
-    let Some(tool) = TOOLS.iter().find(|t| t.name == call.name) else {
-        let output = reply(format!("Ferramenta desconhecida: {}", call.name), true);
-        log(&call.name, &input, None, "rejected", &output);
-        return output;
-    };
+    let (name, level, label, run): (&str, Level, String, Box<dyn FnOnce(&Value) -> Result<String, String> + Send>) =
+        if let Some(tool) = registry().find(|t| t.name == call.name) {
+            (tool.name, (tool.level)(&input), (tool.describe)(&input), Box::new(tool.run))
+        } else if let Some(label) = enabled("mcp").then(|| crate::mcp::describe(&call.name)).flatten() {
+            // Third-party tools: their side effects are unknown, so every call is confirmed.
+            let name = call.name.clone();
+            (&call.name, Level::Sensitive, label, Box::new(move |i: &Value| crate::mcp::call(&name, i)))
+        } else {
+            let output = reply(format!("Ferramenta desconhecida: {}", call.name), true);
+            log(&call.name, &input, None, "rejected", &output);
+            return output;
+        };
 
-    let level = (tool.level)(&input);
-    let label = (tool.describe)(&input);
     let decision = if level == Level::Sensitive {
         let detail = serde_json::to_string_pretty(&for_log(&input)).unwrap_or_default();
         if !confirm(events, label.clone(), detail).await {
             let output = reply("O usuário não autorizou esta ação.".into(), true);
-            log(tool.name, &input, Some(level), "denied", &output);
+            log(name, &input, Some(level), "denied", &output);
             return output;
         }
         "allowed"
@@ -212,7 +232,6 @@ pub async fn execute(call: ToolCall, events: &Channel<AiEvent>) -> ToolOutput {
     };
 
     let _ = events.send(AiEvent::Tool { label });
-    let run = tool.run;
     let task_input = input.clone();
     let result = tauri::async_runtime::spawn_blocking(move || run(&task_input))
         .await
@@ -221,6 +240,6 @@ pub async fn execute(call: ToolCall, events: &Channel<AiEvent>) -> ToolOutput {
         Ok(content) => reply(content, false),
         Err(message) => reply(message, true),
     };
-    log(tool.name, &input, Some(level), decision, &output);
+    log(name, &input, Some(level), decision, &output);
     output
 }

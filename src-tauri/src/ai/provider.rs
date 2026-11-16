@@ -6,8 +6,8 @@ use serde_json::Value;
 use std::future::Future;
 
 pub struct ToolSpec {
-    pub name: &'static str,
-    pub description: &'static str,
+    pub name: String,
+    pub description: String,
     pub input_schema: Value,
 }
 

@@ -2,8 +2,8 @@
 //! the webview and every tool call goes through the permission check and the action log.
 
 mod anthropic;
-mod provider;
-mod tools;
+pub(crate) mod provider;
+pub(crate) mod tools;
 
 use crate::{obsidian, secrets, settings};
 use anthropic::Anthropic;
@@ -31,6 +31,8 @@ Consulte a memória (memory_search, memory_read) antes de responder sobre o usu�
 Quando aprender algo duradouro (uma preferência, um fato, uma decisão de projeto), registre com memory_write no lugar certo, \
 ligando notas com [[links]] (ex.: o diário cita [[Projetos/Ilha]]). Prefira append; use overwrite só para reorganizar uma nota. \
 Nunca grave senhas, chaves ou tokens. Não precisa anunciar cada consulta à memória.";
+
+const TOOLS_PROMPT: &str = "Você também controla o PC (abrir apps, pastas e links, janelas, volume, PowerShell, mover e apagar arquivos) e orquestra as sessões do Claude Code do usuário. Quando o pedido for trabalho num projeto de código, não tente resolver sozinha: use claude_sessions para achar a sessão certa (pelo título e pela pasta) e envie um prompt claro com claude_send_prompt; quem entende e mexe no projeto é aquela sessão. Se não houver sessão adequada, ofereça claude_new_session na pasta do projeto. Ações sensíveis mostram um cartão de confirmação ao usuário; não peça confirmação de novo no texto.";
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
