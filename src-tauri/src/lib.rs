@@ -12,6 +12,7 @@ mod secrets;
 mod settings;
 mod shortcut;
 mod system;
+mod tts;
 mod voice;
 
 use tauri::menu::{Menu, MenuItem};
@@ -118,6 +119,10 @@ pub fn run() {
             voice::voice_stop,
             voice::voice_ready,
             voice::voice_install,
+            tts::tts_ready,
+            tts::tts_speak,
+            tts::tts_stop,
+            tts::tts_install,
             mcp::mcp_status,
         ])
         .setup(|app| {
@@ -129,6 +134,7 @@ pub fn run() {
             audio::start(handle);
             notifications::start(handle);
             claude_code::start(handle);
+            tts::start(handle);
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -1,17 +1,29 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { createStore } from "../../lib/store";
 import { getSettings } from "../../settings/store";
 
+/** voiceName value for the local neural voice (Piper). Empty means automatic. */
+export const PIPER = "piper";
+
 const speakingStore = createStore({ speaking: false });
 export const useSpeaking = speakingStore.use;
+
+let piperReady = false;
+export const checkPiper = () => invoke<boolean>("tts_ready").then((ready) => (piperReady = ready));
+checkPiper();
+listen<boolean>("voice://speaking", (e) => speakingStore.set({ speaking: e.payload }));
 
 let pending = 0;
 
 export const ptVoices = () => speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("pt"));
 
-function voice() {
+const usePiper = () => piperReady && [PIPER, ""].includes(getSettings().voiceName);
+
+function windowsVoice() {
   const name = getSettings().voiceName;
   const voices = ptVoices();
-  return voices.find((v) => v.name === name) ?? voices.find((v) => /natural|online/i.test(v.name)) ?? voices[0];
+  return voices.find((v) => v.name === name) ?? voices[0];
 }
 
 const clean = (text: string) =>
@@ -20,13 +32,18 @@ const clean = (text: string) =>
     .replace(/^\s*[-•]\s+/gm, "")
     .trim();
 
-function say(text: string) {
+export function say(text: string) {
   const spoken = clean(text);
   if (!spoken) return;
+  const rate = getSettings().voiceRate;
+  if (usePiper()) {
+    invoke("tts_speak", { text: spoken, rate });
+    return;
+  }
   const u = new SpeechSynthesisUtterance(spoken);
-  u.voice = voice() ?? null;
+  u.voice = windowsVoice() ?? null;
   u.lang = "pt-BR";
-  u.rate = getSettings().voiceRate;
+  u.rate = rate;
   pending++;
   speakingStore.set({ speaking: true });
   u.onend = u.onerror = () => {
@@ -38,6 +55,7 @@ function say(text: string) {
 
 export function stopSpeaking() {
   pending = 0;
+  invoke("tts_stop");
   speechSynthesis.cancel();
   speakingStore.set({ speaking: false });
 }
@@ -50,8 +68,7 @@ export function speaker() {
       buffer += chunk;
       const sentences = buffer.match(/[^.!?\n]*[.!?\n]+(\s|$)/g);
       if (!sentences) return;
-      const done = sentences.join("");
-      buffer = buffer.slice(done.length);
+      buffer = buffer.slice(sentences.join("").length);
       sentences.forEach(say);
     },
     end() {

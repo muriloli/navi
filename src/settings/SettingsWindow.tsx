@@ -5,7 +5,7 @@ import { Keyboard, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
-import { ptVoices, stopSpeaking } from "../modules/ai/speech";
+import { checkPiper, PIPER, ptVoices, say, stopSpeaking } from "../modules/ai/speech";
 
 const ACCENTS = ["#0A84FF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A"];
 
@@ -193,31 +193,39 @@ function McpStatus() {
   );
 }
 
-function WhisperRow() {
+/** A local engine that is downloaded once (Whisper, Piper), with a progress button. */
+function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint, onReady }: {
+  label: string;
+  ready: string;
+  install: string;
+  readyHint: string;
+  missingHint: string;
+  onReady?: () => void;
+}) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    invoke<boolean>("voice_ready").then(setReady);
-  }, []);
-  const install = () => {
+    invoke<boolean>(readyCmd).then(setReady);
+  }, [readyCmd]);
+  const start = () => {
     setError("");
     setProgress(0);
     const channel = new Channel<number>();
     channel.onmessage = setProgress;
-    invoke("voice_install", { onProgress: channel })
-      .then(() => setReady(true))
+    invoke(install, { onProgress: channel })
+      .then(() => {
+        setReady(true);
+        onReady?.();
+      })
       .catch((e) => setError(String(e)))
       .finally(() => setProgress(null));
   };
   return (
-    <Row
-      label="Reconhecimento de voz"
-      hint={error || (ready ? "Whisper local instalado: grátis e offline" : "Whisper local, roda no seu PC. Download único de ~500 MB.")}
-    >
+    <Row label={label} hint={error || (ready ? readyHint : missingHint)}>
       {ready === false && (
         <button
-          onClick={install}
+          onClick={start}
           disabled={progress !== null}
           className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] tabular-nums hover:bg-white/[0.12] disabled:opacity-60"
         >
@@ -238,19 +246,17 @@ function VoiceRow() {
   }, []);
   const test = () => {
     stopSpeaking();
-    const u = new SpeechSynthesisUtterance("Oi, eu sou a Navi.");
-    u.voice = voices.find((v) => v.name === s.voiceName) ?? voices[0] ?? null;
-    u.rate = s.voiceRate;
-    speechSynthesis.speak(u);
+    say("Oi, eu sou a Navi. Posso abrir apps, mandar pedidos para o Claude Code e ler minhas respostas assim.");
   };
   return (
-    <Row label="Voz" hint="Vozes em português instaladas no Windows">
+    <Row label="Voz" hint="Automática usa a voz natural quando ela está instalada">
       <select
         value={s.voiceName}
         onChange={(e) => updateSettings({ voiceName: e.target.value })}
         className={`w-52 ${inputClass}`}
       >
         <option value="">Automática</option>
+        <option value={PIPER}>Faber (natural)</option>
         {voices.map((v) => (
           <option key={v.name} value={v.name}>
             {v.name.replace(/^Microsoft /, "").replace(/ - .*$/, "")}
@@ -404,7 +410,21 @@ export function SettingsWindow() {
           <Row label="Atalho do chat" hint={shortcutHint(s.chatShortcut, "Abre a ilha direto na conversa")}>
             <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
           </Row>
-          <WhisperRow />
+          <DownloadRow
+            label="Reconhecimento de voz"
+            ready="voice_ready"
+            install="voice_install"
+            readyHint="Whisper local instalado: grátis e offline"
+            missingHint="Whisper local, roda no seu PC. Download único de ~500 MB."
+          />
+          <DownloadRow
+            label="Voz natural"
+            ready="tts_ready"
+            install="tts_install"
+            readyHint="Piper instalado: voz neural grátis e offline"
+            missingHint="Piper, voz neural que roda no seu PC. Download único de ~85 MB."
+            onReady={checkPiper}
+          />
           <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
             <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
           </Row>

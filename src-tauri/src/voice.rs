@@ -180,7 +180,7 @@ pub fn voice_stop() {
     STOP.store(true, Ordering::Relaxed);
 }
 
-async fn download(url: &str, to: &PathBuf, progress: &Channel<u32>, weight: (u32, u32)) -> Result<(), String> {
+pub(crate) async fn download(url: &str, to: &PathBuf, progress: &Channel<u32>, weight: (u32, u32)) -> Result<(), String> {
     let response = reqwest::get(url).await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
     let total = response.content_length().unwrap_or(0).max(1);
     let part = to.with_extension("part");
