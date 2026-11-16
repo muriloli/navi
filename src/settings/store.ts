@@ -23,6 +23,7 @@ export interface Settings {
   focusDnd: boolean;
   voiceShortcut: string;
   voiceAutoStop: boolean;
+  voiceVocabulary: string;
   googleClientId: string;
   googleAccounts: string[];
   gmailMuted: string[];
@@ -53,6 +54,7 @@ export const defaultSettings: Settings = {
   focusDnd: true,
   voiceShortcut: "Alt+Shift+KeyV",
   voiceAutoStop: true,
+  voiceVocabulary: "",
   googleClientId: "",
   googleAccounts: [],
   gmailMuted: [],

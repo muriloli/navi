@@ -601,8 +601,17 @@ export function SettingsWindow() {
             ready="voice_ready"
             install="voice_install"
             readyHint="Whisper local instalado: grátis e offline"
-            missingHint="Whisper local, roda no seu PC. Download único de ~500 MB."
+            missingHint="Whisper local (large-v3-turbo), roda no seu PC. Download único de ~550 MB."
           />
+          <Row label="Vocabulário da voz" hint="Nomes que o reconhecimento costuma errar, separados por vírgula">
+            <input
+              value={s.voiceVocabulary}
+              onChange={(e) => updateSettings({ voiceVocabulary: e.target.value })}
+              placeholder="SoftExpert, Tim Maia, Mac DeMarco"
+              spellCheck={false}
+              className={`w-64 ${inputClass}`}
+            />
+          </Row>
           <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
             <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
           </Row>

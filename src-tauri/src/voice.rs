@@ -27,7 +27,12 @@ const NO_SPEECH: Duration = Duration::from_secs(8);
 const MAX_LENGTH: Duration = Duration::from_secs(90);
 
 const BIN_URL: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip";
-const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin";
+const MODEL: &str = "ggml-large-v3-turbo-q5_0.bin";
+const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin";
+/// Models of earlier versions, removed once the current one is in place.
+const OLD_MODELS: &[&str] = &["ggml-small.bin"];
+/// Words the user says often; whisper spells names right when they appear in the prompt.
+const BASE_VOCABULARY: &str = "Navi, Spotify, Claude, Claude Code, Obsidian, Gmail, Google Agenda, PowerShell";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
@@ -41,7 +46,7 @@ fn cli() -> PathBuf {
 }
 
 fn model() -> PathBuf {
-    dir().join("ggml-small.bin")
+    dir().join(MODEL)
 }
 
 fn rms(samples: &[i16]) -> f32 {
@@ -148,9 +153,10 @@ fn wav(samples: &[i16]) -> Vec<u8> {
 fn transcribe(samples: &[i16]) -> Result<String, String> {
     let path = std::env::temp_dir().join("navi-voz.wav");
     std::fs::write(&path, wav(samples)).map_err(|e| e.to_string())?;
-    let threads = std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(4).to_string();
+    let threads = std::thread::available_parallelism().map(|n| n.get().min(16)).unwrap_or(4).to_string();
     let output = Command::new(cli())
         .args(["-m", &model().to_string_lossy(), "-f", &path.to_string_lossy(), "-l", "pt", "-nt", "-np", "-t", &threads])
+        .args(["--prompt", &prompt(), "-ac", &audio_ctx(samples.len()).to_string()])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Não consegui rodar o Whisper: {e}"))?;
@@ -161,6 +167,21 @@ fn transcribe(samples: &[i16]) -> Result<String, String> {
     let text = String::from_utf8_lossy(&output.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
     // Whisper writes this for silence or noise instead of returning nothing.
     Ok(if text.starts_with('[') && text.ends_with(']') { String::new() } else { text })
+}
+
+/// Whisper encodes a fixed 30 s window (1500 frames) however short the clip; sizing the window
+/// to the recording makes the large model about twice as fast. Below ~640 frames it starts
+/// repeating short phrases, hence the floor.
+fn audio_ctx(samples: usize) -> usize {
+    (samples * 50 / RATE as usize + 128).clamp(640, 1500)
+}
+
+fn prompt() -> String {
+    let settings = crate::settings::read();
+    match crate::settings::get_str(&settings, "voiceVocabulary") {
+        Some(extra) => format!("{BASE_VOCABULARY}, {extra}."),
+        None => format!("{BASE_VOCABULARY}."),
+    }
 }
 
 #[tauri::command]
@@ -227,6 +248,9 @@ pub async fn voice_install(on_progress: Channel<u32>) -> Result<(), String> {
         if !model().exists() {
             download(MODEL_URL, &model(), &on_progress, (3, 97)).await?;
         }
+        for old in OLD_MODELS {
+            let _ = std::fs::remove_file(dir().join(old));
+        }
         let _ = on_progress.send(100);
         Ok(())
     }
@@ -245,6 +269,13 @@ mod tests {
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 6);
         assert_eq!(bytes.len(), 44 + 6);
+    }
+
+    #[test]
+    fn audio_ctx_follows_length() {
+        assert_eq!(audio_ctx(RATE as usize * 4), 640);
+        assert_eq!(audio_ctx(RATE as usize * 20), 1128);
+        assert_eq!(audio_ctx(RATE as usize * 90), 1500);
     }
 
     #[test]
