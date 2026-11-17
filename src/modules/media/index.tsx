@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
-import { Heart, MicVocal, Music, Pause, Play, SkipBack, SkipForward, Speaker } from "lucide-react";
+import { Heart, ListMusic, MicVocal, Music, Pause, Play, SkipBack, SkipForward, Speaker } from "lucide-react";
 import { useNow } from "../../lib/useNow";
 import { showActivity } from "../../island/activities";
 import type { IslandModule } from "../types";
-import { Artwork, TrackActivity, Visualizer } from "./parts";
+import { TrackActivity, Visualizer } from "./parts";
+import { CoverFlow, QueueBrowser, useCovers } from "./coverflow";
 import { mediaControls, onTrackChange, positionAt, startMedia, useMedia } from "./store";
 import { isSpotify, spotifyControls, startSpotify, useSpotify, type LyricLine } from "./spotify";
 
@@ -128,11 +129,14 @@ function Devices({ onClose }: { onClose: () => void }) {
 }
 
 function MediaTab() {
-  const { state } = useMedia();
+  const { state, accent } = useMedia();
   const { now, lyrics } = useSpotify();
+  const { covers, current } = useCovers();
   const [showLyrics, setShowLyrics] = useState(false);
   const [showDevices, setShowDevices] = useState(false);
+  const [showQueue, setShowQueue] = useState(false);
   const spotify = isSpotify(state) && !!now;
+  if (showQueue) return <QueueBrowser onBack={() => setShowQueue(false)} />;
   if (!state) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-white/40">
@@ -143,8 +147,10 @@ function MediaTab() {
   }
 
   return (
-    <div className="relative flex h-full items-center gap-5 px-6 pb-2">
-      <Artwork size={124} radius={20} shadow />
+    <div className="relative flex h-full items-center gap-5 px-5 pb-2">
+      <div className="h-[124px] w-[196px] shrink-0">
+        <CoverFlow covers={covers} index={current} size={124} sides={1} spread={0.52} glow={accent} onPick={() => setShowQueue(true)} />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex items-start gap-3">
           {showLyrics && lyrics ? (
@@ -159,6 +165,9 @@ function MediaTab() {
             </div>
           )}
           <div className="flex items-center gap-0.5">
+            <IconButton onClick={() => setShowQueue(true)} title="Fila e histórico">
+              <ListMusic size={15} />
+            </IconButton>
             {lyrics && (
               <IconButton onClick={() => setShowLyrics(!showLyrics)} active={showLyrics} title="Letra">
                 <MicVocal size={15} />

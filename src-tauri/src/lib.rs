@@ -156,6 +156,8 @@ pub fn run() {
             spotify::spotify_devices,
             spotify::spotify_transfer,
             spotify::spotify_play,
+            spotify::spotify_skip,
+            spotify::spotify_play_track,
             spotify::spotify_taste_update,
             spotify::lyrics,
             whatsapp::whatsapp_pair,

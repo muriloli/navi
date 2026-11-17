@@ -11,6 +11,7 @@ interface NowPlaying {
   name: string;
   liked: boolean;
   next: string | null;
+  queue: { title: string; artist: string; image: string | null }[];
 }
 
 export interface LyricLine {

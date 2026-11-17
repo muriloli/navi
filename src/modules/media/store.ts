@@ -14,14 +14,24 @@ export interface MediaState {
   artId: number;
 }
 
+/** A track that played in this session, newest last. */
+export interface Played {
+  title: string;
+  artist: string;
+  art: string | null;
+}
+
 interface Media {
   state: MediaState | null;
   art: string | null;
   /** Dominant color of the artwork as "r g b" (CSS color-4 syntax). */
   accent: string | null;
+  history: Played[];
 }
 
-const store = createStore<Media>({ state: null, art: null, accent: null });
+const HISTORY_MAX = 20;
+
+const store = createStore<Media>({ state: null, art: null, accent: null, history: [] });
 export const useMedia = store.use;
 export const getMedia = store.get;
 
@@ -60,10 +70,24 @@ let artId = -1;
 // Players often switch the title while paused and resume a moment later, so a track is
 // announced the first time it is seen playing rather than on the title change itself.
 let announcedTrack: string | null = null;
+let playing: Played | null = null;
+
+// Artwork URLs stay alive while the history shows them.
+const artUrls = new Set<string>();
+function releaseArt() {
+  const { art, history } = store.get();
+  const keep = new Set([art, playing?.art, ...history.map((h) => h.art)]);
+  for (const url of artUrls) {
+    if (!keep.has(url)) {
+      URL.revokeObjectURL(url);
+      artUrls.delete(url);
+    }
+  }
+}
 
 async function apply(state: MediaState | null) {
   const prev = store.get();
-  let { art, accent } = prev;
+  let { art, accent, history } = prev;
 
   if (!state) {
     art = accent = null;
@@ -71,16 +95,22 @@ async function apply(state: MediaState | null) {
   } else if (state.artId !== artId) {
     artId = state.artId;
     const bytes = await invoke<ArrayBuffer>("media_art");
-    if (art) URL.revokeObjectURL(art);
     art = bytes.byteLength ? URL.createObjectURL(new Blob([bytes])) : null;
+    if (art) artUrls.add(art);
     accent = art ? await dominantColor(art).catch(() => null) : null;
   }
 
-  const next = { state, art, accent };
-  store.set(next);
-  stateListeners.forEach((fn) => fn(state));
   const track = state && `${state.title} — ${state.artist}`;
-  if (state?.isPlaying && track !== announcedTrack) {
+  const announce = !!state?.isPlaying && track !== announcedTrack;
+  if (announce) {
+    if (playing) history = [...history, playing].slice(-HISTORY_MAX);
+    playing = { title: state!.title, artist: state!.artist, art };
+  }
+  const next = { state, art, accent, history };
+  store.set(next);
+  releaseArt();
+  stateListeners.forEach((fn) => fn(state));
+  if (announce) {
     if (announcedTrack !== null) trackListeners.forEach((fn) => fn(next));
     announcedTrack = track;
   }

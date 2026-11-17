@@ -261,7 +261,18 @@ pub struct NowPlaying {
     name: String,
     liked: bool,
     next: Option<String>,
+    queue: Vec<Upcoming>,
 }
+
+#[derive(Serialize)]
+pub struct Upcoming {
+    title: String,
+    artist: String,
+    /// Album cover around 300 px.
+    image: Option<String>,
+}
+
+const QUEUE_SHOWN: usize = 10;
 
 /// The current Spotify track, whether it is liked and what comes next.
 #[tauri::command(async)]
@@ -272,7 +283,19 @@ pub async fn spotify_now() -> Result<Option<NowPlaying>, String> {
     let queue = call(Method::GET, "/me/player/queue", &[], None).await.unwrap_or(Value::Null);
     let next = queue["queue"].get(0).and_then(Track::from).map(|t| format!("{} — {}", t.name, t.artists));
     let name = current["item"]["name"].as_str().unwrap_or("").to_owned();
-    Ok(Some(NowPlaying { id: id.to_owned(), name, liked, next }))
+    let queue = queue["queue"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(QUEUE_SHOWN)
+        .filter_map(|item| {
+            let track = Track::from(item)?;
+            let images = item["album"]["images"].as_array().or(item["images"].as_array());
+            let image = images.and_then(|i| i.get(1).or(i.first())).and_then(|i| i["url"].as_str()).map(str::to_owned);
+            Some(Upcoming { title: track.name, artist: track.artists, image })
+        })
+        .collect();
+    Ok(Some(NowPlaying { id: id.to_owned(), name, liked, next, queue }))
 }
 
 #[tauri::command(async)]
@@ -314,6 +337,24 @@ pub async fn spotify_transfer(id: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub async fn spotify_play(uri: String) -> Result<(), String> {
     play(play_body(&[&uri])).await
+}
+
+/// Jumps ahead in the queue; the API has no "play queue item n", but skipping keeps the queue intact.
+#[tauri::command(async)]
+pub async fn spotify_skip(count: u32) -> Result<(), String> {
+    for _ in 0..count.min(QUEUE_SHOWN as u32) {
+        call(Method::POST, "/me/player/next", &[], None).await?;
+    }
+    Ok(())
+}
+
+/// Plays a track known only by title and artist (one that already played this session).
+#[tauri::command(async)]
+pub async fn spotify_play_track(title: String, artist: String) -> Result<(), String> {
+    let query = format!("track:{title} artist:{artist}");
+    let body = call(Method::GET, "/search", &[("q", &query), ("type", "track"), ("limit", "1")], None).await?;
+    let uri = body["tracks"]["items"][0]["uri"].as_str().ok_or("Spotify: música não encontrada")?;
+    play(play_body(&[uri])).await
 }
 
 /// Synced lyrics from LRCLIB (`[mm:ss.xx] line` per line), or plain lyrics when there is no timing.
