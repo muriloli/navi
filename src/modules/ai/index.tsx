@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, KeyRound, Mic, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, Check, Copy, KeyRound, Mic, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { IslandModule } from "../types";
@@ -47,6 +47,24 @@ function Thinking() {
   );
 }
 
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  return (
+    <button
+      onClick={copy}
+      aria-label="Copiar"
+      className={`absolute -right-7 top-0 grid h-6 w-6 place-items-center rounded-md text-white/40 transition-opacity hover:bg-white/10 hover:text-white ${copied ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+    >
+      {copied ? <Check size={13} className="text-[#30D158]" /> : <Copy size={13} />}
+    </button>
+  );
+}
+
 function Message({ m, live }: { m: ChatMessage; live: boolean }) {
   if (m.role === "user") {
     return (
@@ -66,8 +84,11 @@ function Message({ m, live }: { m: ChatMessage; live: boolean }) {
         </div>
       ))}
       {m.text && (
-        <div className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-white/90">
-          <RichText text={m.text} />
+        <div className="group relative">
+          <div className="select-text whitespace-pre-wrap text-[13.5px] leading-relaxed text-white/90">
+            <RichText text={m.text} />
+          </div>
+          {!live && <CopyButton text={m.text} />}
         </div>
       )}
       {live && !m.text && !m.error && <Thinking />}
