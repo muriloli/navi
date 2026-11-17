@@ -1,6 +1,8 @@
 mod ai;
 mod audio;
 mod claude_code;
+mod discord;
+mod display;
 mod focus;
 mod github;
 mod gmail;
@@ -75,6 +77,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "quit" => {
                 let _ = focus::focus_dnd_end();
+                display::restore();
                 app.exit(0);
             }
             _ => {}
@@ -97,6 +100,13 @@ pub fn run() {
             island::is_backdrop_dark,
             island::island_presence,
             github::github_month,
+            discord::discord_state,
+            discord::discord_connect,
+            discord::discord_disconnect,
+            discord::discord_set_user,
+            discord::discord_set_self,
+            display::display_active,
+            display::display_preview,
             island::island_glass,
             island::island_backdrop,
             settings::load_settings,
@@ -160,6 +170,10 @@ pub fn run() {
             wake::apply(handle, &settings::read());
             island::apply(&settings::read());
             island::start(handle);
+            display::apply(&settings::read());
+            display::start(handle);
+            discord::apply(&settings::read());
+            discord::start(handle);
             media::start(handle);
             audio::start(handle);
             notifications::start(handle);

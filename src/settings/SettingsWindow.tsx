@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, EyeOff, Keyboard, MessageCircle, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Monitor, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -333,6 +333,70 @@ function GoogleCalendar() {
   );
 }
 
+/** Discord voice controls: the user's own Discord application, since RPC is closed to unapproved apps. */
+function Discord() {
+  const s = useSettings();
+  const [clientId, setClientId] = useState(s.discordClientId);
+  const [status, setStatus] = useState("");
+  const [user, setUser] = useState("");
+
+  useEffect(() => {
+    const read = (d: { status: string; user: string }) => {
+      setStatus(d.status);
+      setUser(d.user);
+    };
+    invoke<{ status: string; user: string }>("discord_state").then(read);
+    const off = listen<{ status: string; user: string }>("discord://state", ({ payload }) => read(payload));
+    return () => void off.then((f) => f());
+  }, []);
+
+  return (
+    <>
+      <Row
+        label="Client ID"
+        hint="discord.com/developers/applications → New Application → OAuth2 → copie o Client ID e, em Redirects, adicione http://localhost"
+      >
+        <input
+          value={clientId}
+          onChange={(e) => setClientId(e.target.value)}
+          onBlur={() => clientId.trim() !== s.discordClientId && updateSettings({ discordClientId: clientId.trim() })}
+          placeholder="número de 18 ou 19 dígitos"
+          className={`w-56 ${inputClass}`}
+        />
+      </Row>
+      <SecretField name="discord_client_secret" label="Client Secret" placeholder="Reset Secret → copiar" hint="Na mesma página OAuth2 do aplicativo" />
+      {status === "ready" ? (
+        <Row label={user || "Conectado"} hint="Conectado. A call aparece na aba Discord da ilha.">
+          <button onClick={() => invoke("discord_disconnect")} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Desconectar
+          </button>
+        </Row>
+      ) : (
+        <Row
+          label="Conectar conta"
+          hint={
+            status === "setup"
+              ? "Preencha o Client ID e o Client Secret primeiro (pode levar alguns segundos para reconhecer)"
+              : status === "closed"
+                ? "Abra o Discord no PC"
+                : status === "authorizing"
+                  ? "Autorize na janela que o Discord abriu"
+                  : "O Discord abre uma janela pedindo sua autorização"
+          }
+        >
+          <button
+            onClick={() => invoke("discord_connect")}
+            disabled={status !== "login"}
+            className="rounded-lg bg-[#5865F2] px-3 py-1.5 text-[12.5px] font-medium text-white disabled:opacity-40"
+          >
+            Conectar
+          </button>
+        </Row>
+      )}
+    </>
+  );
+}
+
 function Spotify() {
   const s = useSettings();
   const [clientId, setClientId] = useState(s.spotifyClientId);
@@ -424,6 +488,59 @@ function HideInApps() {
         <Row key={app} label={app} hint="A ilha some enquanto este app estiver em foco">
           <button
             onClick={() => updateSettings({ hideInApps: s.hideInApps.filter((a) => a !== app) })}
+            className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+          >
+            Remover
+          </button>
+        </Row>
+      ))}
+    </>
+  );
+}
+
+/** Setting `displayByApp`: the display profile applied while an app is focused. */
+function DisplayByApp() {
+  const s = useSettings();
+  const [draft, setDraft] = useState("");
+  const [profile, setProfile] = useState("");
+  const profiles = s.displayProfiles;
+  const chosen = profiles.some((p) => p.id === profile) ? profile : (profiles[0]?.id ?? "");
+  const add = () => {
+    const app = draft.trim().replace(/.exe$/i, "");
+    if (!app || !chosen) return;
+    const others = Object.fromEntries(Object.entries(s.displayByApp).filter(([a]) => a.toLowerCase() !== app.toLowerCase()));
+    updateSettings({ displayByApp: { ...others, [app]: chosen } });
+    setDraft("");
+  };
+
+  if (!profiles.length) return <Row label="Nenhum perfil" hint="Crie um perfil na aba Tela da ilha para ligá-lo a um app">{null}</Row>;
+  return (
+    <>
+      <Row label="Adicionar app" hint="Nome do processo, como aparece no Gerenciador de Tarefas → Detalhes. O perfil vale enquanto o app estiver em foco">
+        <div className="flex items-center gap-2">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+            placeholder="nome-do-jogo"
+            className={`w-36 ${inputClass}`}
+          />
+          <select value={chosen} onChange={(e) => setProfile(e.target.value)} className={inputClass}>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={add} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Adicionar
+          </button>
+        </div>
+      </Row>
+      {Object.entries(s.displayByApp).map(([app, id]) => (
+        <Row key={app} label={app} hint={`Perfil: ${profiles.find((p) => p.id === id)?.name ?? "apagado"}`}>
+          <button
+            onClick={() => updateSettings({ displayByApp: Object.fromEntries(Object.entries(s.displayByApp).filter(([a]) => a !== app)) })}
             className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
           >
             Remover
@@ -638,6 +755,10 @@ export function SettingsWindow() {
           <HideInApps />
         </Section>
 
+        <Section icon={Monitor} title="Perfis de tela por app">
+          <DisplayByApp />
+        </Section>
+
         <Section icon={Puzzle} title="Módulos">
           {modules.map((m) => (
             <Row key={m.id} label={m.label}>
@@ -781,6 +902,10 @@ export function SettingsWindow() {
 
         <Section icon={MessageCircle} title="WhatsApp">
           <WhatsApp />
+        </Section>
+
+        <Section icon={Headphones} title="Discord">
+          <Discord />
         </Section>
 
         <Section icon={Music} title="Spotify">
