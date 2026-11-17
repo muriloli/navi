@@ -102,7 +102,7 @@ pub fn run() {
             github::github_month,
             discord::discord_state,
             discord::discord_connect,
-            discord::discord_disconnect,
+            discord::discord_remove_account,
             discord::discord_set_user,
             discord::discord_set_self,
             display::display_active,

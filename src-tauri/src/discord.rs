@@ -3,14 +3,16 @@
 //!
 //! Discord only opens RPC to a registered application, and for an unapproved one only to its
 //! owner and listed testers. So the user registers their own app: the Client ID lives in the
-//! settings (`discordClientId`), the Client Secret and the refresh token in the Credential Manager.
+//! settings (`discordClientId`), the Client Secret and one refresh token per Discord account in
+//! the Credential Manager. Whichever account is logged in to the desktop client is the one used,
+//! so switching accounts in Discord switches them here without authorizing again.
 //!
 //! One thread owns the pipe. Reads and writes on a synchronous pipe handle block each other,
 //! so instead of a reader thread it polls for pending bytes between commands.
 
 use crate::google::block_on;
 use crate::secrets;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -24,6 +26,7 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Pipes::PeekNamedPipe;
 
 const SECRET: &str = "discord_client_secret";
+/// Prefix of each account's refresh token; bare, it is the single token kept before multiple accounts.
 const REFRESH: &str = "discord_refresh_token";
 const TOKEN_URL: &str = "https://discord.com/api/oauth2/token";
 /// Must be listed under OAuth2 → Redirects in the Discord application; nothing is ever opened there.
@@ -54,6 +57,13 @@ pub struct Member {
     self_deaf: bool,
 }
 
+/// An account that authorized the app, listed in `%APPDATA%\Ilha\discord-accounts.json`.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    id: String,
+    name: String,
+}
+
 #[derive(Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
@@ -62,6 +72,8 @@ pub struct State {
     status: &'static str,
     error: String,
     user: String,
+    user_id: String,
+    accounts: Vec<Account>,
     /// Name of the voice channel the user is in; `None` outside a call.
     channel: Option<String>,
     members: Vec<Member>,
@@ -100,7 +112,9 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut State)) {
 fn set_status(app: &AppHandle, status: &'static str, error: &str) {
     update(app, |s| {
         if status != "ready" {
+            let accounts = std::mem::take(&mut s.accounts);
             *s = State::default();
+            s.accounts = accounts;
         }
         s.status = status;
         s.error = error.to_owned();
@@ -121,10 +135,35 @@ pub fn discord_connect() -> Result<(), String> {
     send(Msg::Connect)
 }
 
+fn refresh_key(user_id: &str) -> String {
+    format!("{REFRESH}:{user_id}")
+}
+
+fn accounts_path() -> std::path::PathBuf {
+    crate::settings::data_dir().join("discord-accounts.json")
+}
+
+fn load_accounts() -> Vec<Account> {
+    std::fs::read_to_string(accounts_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_accounts(app: &AppHandle, accounts: Vec<Account>) {
+    if let Ok(json) = serde_json::to_string_pretty(&accounts) {
+        let _ = std::fs::create_dir_all(crate::settings::data_dir());
+        let _ = std::fs::write(accounts_path(), json);
+    }
+    update(app, |s| s.accounts = accounts);
+}
+
+/// Forgets an account; if it is the one logged in right now, the session drops back to `login`.
 #[tauri::command]
-pub fn discord_disconnect() -> Result<(), String> {
-    secrets::delete_secret(REFRESH.into())?;
-    send(Msg::Disconnect)
+pub fn discord_remove_account(app: AppHandle, id: String) -> Result<(), String> {
+    secrets::delete_secret(refresh_key(&id))?;
+    save_accounts(&app, load_accounts().into_iter().filter(|a| a.id != id).collect());
+    if discord_state().user_id == id {
+        send(Msg::Disconnect)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -147,8 +186,8 @@ async fn post_token(form: &[(&str, &str)]) -> Result<Value, String> {
     Ok(body)
 }
 
-/// Trades an authorization code or a refresh token for an access token, keeping the new refresh token.
-fn token(client_id: &str, grant: (&str, &str)) -> Result<String, String> {
+/// Trades an authorization code or a refresh token for an access token, keeping the new refresh token under `key`.
+fn token(client_id: &str, grant: (&str, &str), key: &str) -> Result<String, String> {
     let secret = secrets::get(SECRET).ok_or("Configure o Client Secret do Discord nas Configurações")?;
     let mut form = vec![("client_id", client_id), ("client_secret", secret.as_str()), grant];
     if grant.0 == "code" {
@@ -158,7 +197,7 @@ fn token(client_id: &str, grant: (&str, &str)) -> Result<String, String> {
     }
     let body = block_on(post_token(&form))?;
     if let Some(refresh) = body["refresh_token"].as_str() {
-        secrets::set_secret(REFRESH.into(), refresh.to_owned())?;
+        secrets::set_secret(key.to_owned(), refresh.to_owned())?;
     }
     body["access_token"].as_str().map(str::to_owned).ok_or_else(|| "Discord não devolveu o token de acesso".into())
 }
@@ -214,6 +253,8 @@ struct Session<'a> {
     client_id: String,
     /// The user's own id, kept out of the member list: nobody sets their own volume.
     me: String,
+    /// Credential holding the refresh token of the account logged in to the client.
+    token_key: String,
     channel_id: Option<String>,
     nonce: u64,
 }
@@ -230,10 +271,10 @@ impl Session<'_> {
     }
 
     fn authenticate(&mut self, grant: (&str, &str)) -> std::io::Result<()> {
-        match token(&self.client_id.clone(), grant) {
+        match token(&self.client_id.clone(), grant, &self.token_key.clone()) {
             Ok(access) => self.command("AUTHENTICATE", json!({ "access_token": access })),
             Err(e) => {
-                let _ = secrets::delete_secret(REFRESH.into());
+                let _ = secrets::delete_secret(self.token_key.clone());
                 set_status(self.app, "login", &e);
                 Ok(())
             }
@@ -274,7 +315,7 @@ impl Session<'_> {
             match cmd {
                 "AUTHORIZE" => set_status(self.app, "login", &format!("Autorização recusada: {message}")),
                 "AUTHENTICATE" => {
-                    let _ = secrets::delete_secret(REFRESH.into());
+                    let _ = secrets::delete_secret(self.token_key.clone());
                     set_status(self.app, "login", &format!("O Discord não aceitou o login: {message}"));
                 }
                 _ => eprintln!("[ilha] discord {cmd}: {message}"),
@@ -282,10 +323,16 @@ impl Session<'_> {
             return Ok(());
         }
         match (cmd, evt) {
-            ("DISPATCH", "READY") => match secrets::get(REFRESH) {
-                Some(refresh) => self.authenticate(("refresh_token", &refresh))?,
-                None => set_status(self.app, "login", ""),
-            },
+            ("DISPATCH", "READY") => {
+                self.me = data["user"]["id"].as_str().unwrap_or_default().to_owned();
+                self.token_key = refresh_key(&self.me);
+                // The token saved before multiple accounts belongs to whoever was logged in then;
+                // if that is not this account, Discord rejects it and the user authorizes again.
+                match secrets::get(&self.token_key).or_else(|| secrets::get(REFRESH)) {
+                    Some(refresh) => self.authenticate(("refresh_token", &refresh))?,
+                    None => set_status(self.app, "login", ""),
+                }
+            }
             ("AUTHORIZE", _) => {
                 if let Some(code) = data["code"].as_str() {
                     self.authenticate(("code", code))?;
@@ -294,10 +341,16 @@ impl Session<'_> {
             ("AUTHENTICATE", _) => {
                 self.me = data["user"]["id"].as_str().unwrap_or_default().to_owned();
                 let user = data["user"]["global_name"].as_str().or(data["user"]["username"].as_str()).unwrap_or_default().to_owned();
+                let _ = secrets::delete_secret(REFRESH.into());
+                let mut accounts: Vec<Account> = load_accounts().into_iter().filter(|a| a.id != self.me).collect();
+                accounts.push(Account { id: self.me.clone(), name: user.clone() });
+                save_accounts(self.app, accounts);
+                let me = self.me.clone();
                 update(self.app, |s| {
                     s.status = "ready";
                     s.error.clear();
                     s.user = user;
+                    s.user_id = me;
                 });
                 self.subscription("SUBSCRIBE", "VOICE_CHANNEL_SELECT", json!({}))?;
                 self.subscription("SUBSCRIBE", "VOICE_SETTINGS_UPDATE", json!({}))?;
@@ -432,6 +485,7 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     let (tx, rx) = channel();
     *TX.lock().unwrap() = Some(tx);
+    update(&app, |s| s.accounts = load_accounts());
     std::thread::spawn(move || loop {
         let client_id = CLIENT_ID.lock().unwrap().clone();
         if !ENABLED.load(Ordering::Relaxed) || client_id.is_empty() || secrets::get(SECRET).is_none() {
@@ -444,7 +498,7 @@ pub fn start(app: &AppHandle) {
             idle(&rx, RETRY);
             continue;
         };
-        let mut session = Session { app: &app, pipe, client_id, me: String::new(), channel_id: None, nonce: 0 };
+        let mut session = Session { app: &app, pipe, client_id, me: String::new(), token_key: REFRESH.into(), channel_id: None, nonce: 0 };
         match session.run(&rx) {
             // Disconnected by the user or reconfigured: start over right away.
             Ok(()) => continue,

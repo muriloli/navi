@@ -334,21 +334,23 @@ function GoogleCalendar() {
 }
 
 /** Discord voice controls: the user's own Discord application, since RPC is closed to unapproved apps. */
+interface DiscordAccounts {
+  status: string;
+  userId: string;
+  accounts: { id: string; name: string }[];
+}
+
 function Discord() {
   const s = useSettings();
   const [clientId, setClientId] = useState(s.discordClientId);
-  const [status, setStatus] = useState("");
-  const [user, setUser] = useState("");
+  const [d, setD] = useState<DiscordAccounts>({ status: "", userId: "", accounts: [] });
 
   useEffect(() => {
-    const read = (d: { status: string; user: string }) => {
-      setStatus(d.status);
-      setUser(d.user);
-    };
-    invoke<{ status: string; user: string }>("discord_state").then(read);
-    const off = listen<{ status: string; user: string }>("discord://state", ({ payload }) => read(payload));
+    invoke<DiscordAccounts>("discord_state").then(setD);
+    const off = listen<DiscordAccounts>("discord://state", ({ payload }) => setD(payload));
     return () => void off.then((f) => f());
   }, []);
+  const { status } = d;
 
   return (
     <>
@@ -365,15 +367,22 @@ function Discord() {
         />
       </Row>
       <SecretField name="discord_client_secret" label="Client Secret" placeholder="Reset Secret → copiar" hint="Na mesma página OAuth2 do aplicativo" />
-      {status === "ready" ? (
-        <Row label={user || "Conectado"} hint="Conectado. A call aparece na aba Discord da ilha.">
-          <button onClick={() => invoke("discord_disconnect")} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
-            Desconectar
-          </button>
-        </Row>
-      ) : (
+      {d.accounts.map((a) => {
+        const active = status === "ready" && a.id === d.userId;
+        return (
+          <Row key={a.id} label={a.name || a.id} hint={active ? "Em uso agora. A call aparece na aba Discord da ilha." : "Salva: entra sozinha quando você usar esta conta no Discord"}>
+            <button
+              onClick={() => invoke("discord_remove_account", { id: a.id })}
+              className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+            >
+              Remover
+            </button>
+          </Row>
+        );
+      })}
+      {status !== "ready" && (
         <Row
-          label="Conectar conta"
+          label={d.accounts.length ? "Adicionar conta" : "Conectar conta"}
           hint={
             status === "setup"
               ? "Preencha o Client ID e o Client Secret primeiro (pode levar alguns segundos para reconhecer)"
@@ -392,6 +401,13 @@ function Discord() {
             Conectar
           </button>
         </Row>
+      )}
+      {status === "ready" && (
+        <Row
+          label="Adicionar outra conta"
+          hint="No app do Discord, troque de conta (clique no seu avatar → Trocar de conta); a Navi pede para conectar a nova conta, e as já salvas entram sozinhas"
+          children={null}
+        />
       )}
     </>
   );
