@@ -1,5 +1,6 @@
 //! PC control tools. Opening things and reading state is safe; anything that runs code or
-//! changes files is sensitive and waits for confirmation on the island.
+//! changes files is sensitive and waits for confirmation on the island. The exception is adding
+//! to a text file (appending, or creating a new one), which loses nothing and runs directly.
 
 use crate::ai::tools::{arg, Level, Tool};
 use serde_json::{json, Value};
@@ -20,6 +21,9 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_OUTPUT: usize = 6000;
 const EXECUTABLE: &[&str] = &["exe", "bat", "cmd", "com", "ps1", "vbs", "js", "msi", "scr", "lnk", "reg"];
+const TEXT: &[&str] = &["txt", "md", "csv", "log", "json"];
+const FIND_LIMIT: usize = 20;
+const FIND_DEPTH: usize = 6;
 
 pub(crate) fn shell_open(target: &str) -> Result<String, String> {
     let result = unsafe { ShellExecuteW(None, &HSTRING::from("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL) };
@@ -182,6 +186,82 @@ fn existing(path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn is_text(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|e| TEXT.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
+fn write_level(input: &Value) -> Level {
+    let path = input["path"].as_str().unwrap_or_default();
+    let overwrite = input["mode"].as_str() == Some("overwrite") && Path::new(path).exists();
+    if is_text(path) && !overwrite { Level::Safe } else { Level::Sensitive }
+}
+
+/// Appends keep the file's own line endings and start on a new line.
+fn write_file(path: &str, content: &str, mode: &str) -> Result<String, String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute() {
+        return Err("Use um caminho absoluto.".into());
+    }
+    if !path.parent().is_some_and(Path::exists) {
+        return Err(format!("A pasta de {} não existe.", path.display()));
+    }
+    let current = std::fs::read(&path).ok();
+    let crlf = current.as_ref().map_or(true, |c| c.windows(2).any(|w| w == b"\r\n"));
+    let mut text = content.replace("\r\n", "\n");
+    if crlf {
+        text = text.replace('\n', "\r\n");
+    }
+    match current.filter(|_| mode == "append") {
+        Some(existing) => {
+            let sep = if existing.is_empty() || existing.ends_with(b"\n") { "" } else if crlf { "\r\n" } else { "\n" };
+            let mut file = std::fs::OpenOptions::new().append(true).open(&path).map_err(|e| e.to_string())?;
+            std::io::Write::write_all(&mut file, format!("{sep}{text}").as_bytes()).map_err(|e| e.to_string())?;
+            Ok(format!("Acrescentado em {}", path.display()))
+        }
+        None => {
+            std::fs::write(&path, text).map_err(|e| e.to_string())?;
+            Ok(format!("Gravado em {}", path.display()))
+        }
+    }
+}
+
+fn read_file(path: &str) -> Result<String, String> {
+    let bytes = std::fs::read(existing(path)?).map_err(|e| e.to_string())?;
+    Ok(truncate(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// Files whose name contains `name`, in the user's usual folders.
+fn find_files(name: &str) -> Result<String, String> {
+    let home = PathBuf::from(std::env::var("USERPROFILE").map_err(|e| e.to_string())?);
+    let mut roots: Vec<PathBuf> = ["Desktop", "Documents", "Downloads"].iter().map(|d| home.join(d)).collect();
+    roots.extend(std::fs::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
+        p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("OneDrive"))
+    }));
+    let needle = name.to_lowercase();
+    let mut found = Vec::new();
+    let mut stack: Vec<(PathBuf, usize)> = roots.into_iter().map(|r| (r, 0)).collect();
+    while let Some((dir, depth)) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let file_name = entry.file_name().to_string_lossy().to_lowercase();
+            if file_name.starts_with('.') || file_name == "node_modules" {
+                continue;
+            }
+            if path.is_dir() {
+                if depth < FIND_DEPTH {
+                    stack.push((path, depth + 1));
+                }
+            } else if file_name.contains(&needle) {
+                found.push(path.display().to_string());
+                if found.len() >= FIND_LIMIT {
+                    return Ok(found.join("\n"));
+                }
+            }
+        }
+    }
+    Ok(if found.is_empty() { format!("Nenhum arquivo com \"{name}\" na Área de Trabalho, Documentos, Downloads ou OneDrive.") } else { found.join("\n") })
+}
+
 fn move_path(from: &str, to: &str) -> Result<String, String> {
     let from = existing(from)?;
     let mut to = PathBuf::from(to);
@@ -287,6 +367,45 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "find_files",
+        description: "Procura arquivos pelo nome (parte do nome, sem diferenciar maiúsculas) na Área de Trabalho, Documentos, Downloads e OneDrive do usuário. Use para achar um arquivo que o usuário citou só pelo nome, como tarefas.txt.",
+        schema: || str_schema(&[("name", "Parte do nome do arquivo")]),
+        level: |_| Level::Safe,
+        describe: |i| format!("Procurando {}", i["name"].as_str().unwrap_or_default()),
+        run: |i| find_files(arg(i, "name")?),
+    },
+    Tool {
+        name: "read_file",
+        description: "Lê um arquivo de texto do PC (caminho absoluto).",
+        schema: || str_schema(&[("path", "Caminho absoluto")]),
+        level: |_| Level::Safe,
+        describe: |i| format!("Lendo {}", i["path"].as_str().unwrap_or_default()),
+        run: |i| read_file(arg(i, "path")?),
+    },
+    Tool {
+        name: "write_file",
+        description: "Grava texto num arquivo do PC (caminho absoluto). mode append (padrão) acrescenta ao fim, numa linha nova, ou cria o arquivo; overwrite substitui o conteúdo. Acrescentar ou criar .txt, .md, .csv, .log ou .json é direto; substituir um arquivo existente ou gravar outros tipos pede confirmação. Use quando o usuário pedir para salvar, anotar ou registrar algo num arquivo, em vez de só mostrar o texto.",
+        schema: || json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "Caminho absoluto" },
+                "content": { "type": "string", "description": "Texto a gravar" },
+                "mode": { "type": "string", "enum": ["append", "overwrite"] },
+            },
+            "required": ["path", "content"],
+            "additionalProperties": false,
+        }),
+        level: write_level,
+        describe: |i| {
+            let path = i["path"].as_str().unwrap_or_default();
+            match i["mode"].as_str() {
+                Some("overwrite") => format!("Substituir {path}"),
+                _ => format!("Gravando em {path}"),
+            }
+        },
+        run: |i| write_file(arg(i, "path")?, arg(i, "content")?, i["mode"].as_str().unwrap_or("append")),
+    },
+    Tool {
         name: "run_powershell",
         description: "Executa um script do PowerShell e retorna a saída (até 60 s). Sempre pede confirmação ao usuário. Prefira comandos só de leitura e explique o que o comando faz.",
         schema: || str_schema(&[("command", "Script do PowerShell")]),
@@ -328,6 +447,23 @@ mod tests {
     fn powershell_env_is_data() {
         let out = powershell("Write-Output $env:ILHA_T", &[("ILHA_T", "a; Remove-Item x")]).unwrap();
         assert_eq!(out, "a; Remove-Item x");
+    }
+
+    #[test]
+    fn write_appends_on_a_new_line_and_asks_before_overwriting() {
+        let dir = std::env::temp_dir().join("ilha-write-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tarefas.txt");
+        let path = file.to_string_lossy().to_string();
+        std::fs::write(&file, "a\r\nb").unwrap();
+        write_file(&path, "c\nd", "append").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "a\r\nb\r\nc\r\nd");
+        assert!(write_level(&json!({ "path": path, "content": "x" })) == Level::Safe);
+        assert!(write_level(&json!({ "path": path, "content": "x", "mode": "overwrite" })) == Level::Sensitive);
+        assert!(write_level(&json!({ "path": dir.join("novo.txt").to_string_lossy(), "mode": "overwrite" })) == Level::Safe);
+        assert!(write_level(&json!({ "path": dir.join("x.bat").to_string_lossy() })) == Level::Sensitive);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
