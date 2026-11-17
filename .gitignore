@@ -33,3 +33,6 @@ Thumbs.db
 # Local overrides
 *.local
 fluent-flyout-repo/
+
+# WhatsApp Web page cache
+whatsapp/.wwebjs_cache/
