@@ -2,6 +2,7 @@ mod ai;
 mod audio;
 mod claude_code;
 mod focus;
+mod github;
 mod gmail;
 mod google;
 mod island;
@@ -95,6 +96,7 @@ pub fn run() {
             island::set_island_rect,
             island::is_backdrop_dark,
             island::island_presence,
+            github::github_month,
             island::island_glass,
             island::island_backdrop,
             settings::load_settings,

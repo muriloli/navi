@@ -123,7 +123,7 @@ fn session(path: &Path, day: i64, offset: i64) -> Option<Session> {
     (!s.times.is_empty() && !s.cwd.is_empty()).then_some(s)
 }
 
-fn run(cmd: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn run(cmd: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(cmd).args(args).creation_flags(CREATE_NO_WINDOW).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
