@@ -47,6 +47,8 @@ const RETRY: Duration = Duration::from_secs(5);
 pub struct Member {
     id: String,
     name: String,
+    /// Discord CDN URL, `None` for the default avatar.
+    avatar: Option<String>,
     /// 0–200, as in Discord's own per-user slider.
     volume: u32,
     /// Muted for this user only.
@@ -236,8 +238,10 @@ fn member(data: &Value) -> Option<Member> {
     let user = &data["user"];
     let name = data["nick"].as_str().filter(|n| !n.is_empty()).or(user["global_name"].as_str()).or(user["username"].as_str())?;
     let voice = &data["voice_state"];
+    let id = user["id"].as_str()?;
     Some(Member {
-        id: user["id"].as_str()?.to_owned(),
+        id: id.to_owned(),
+        avatar: user["avatar"].as_str().map(|hash| format!("https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=64")),
         name: name.to_owned(),
         volume: data["volume"].as_f64().unwrap_or(100.0).round().clamp(0.0, 200.0) as u32,
         mute: data["mute"].as_bool().unwrap_or(false),

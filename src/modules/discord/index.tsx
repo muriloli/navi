@@ -9,6 +9,7 @@ import type { IslandModule } from "../types";
 interface Member {
   id: string;
   name: string;
+  avatar: string | null;
   /** 0–200, as in Discord's own per-user slider. */
   volume: number;
   /** Muted for this user only. */
@@ -55,11 +56,13 @@ function MemberRow({ m }: { m: Member }) {
   const volume = dragged ?? m.volume;
   return (
     <div className="flex items-center gap-2.5 py-1">
-      <div
-        className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/[0.1] text-[12px] font-semibold uppercase transition-shadow"
-        style={{ boxShadow: m.speaking ? `0 0 0 2px ${SPEAKING}` : undefined }}
-      >
-        {m.name.slice(0, 1)}
+      <div className="relative grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-white/[0.1] text-[12px] font-semibold uppercase">
+        {m.avatar ? <img src={m.avatar} alt="" className="h-full w-full object-cover" /> : m.name.slice(0, 1)}
+        {/* Inset: the scrolling list clips anything drawn outside the avatar. */}
+        <span
+          className="absolute inset-0 rounded-full transition-shadow"
+          style={{ boxShadow: m.speaking ? `inset 0 0 0 2px ${SPEAKING}` : undefined }}
+        />
       </div>
       <div className="flex w-[104px] shrink-0 items-center gap-1 text-[12.5px]">
         <span className={`truncate ${m.mute ? "text-white/40" : ""}`}>{m.name}</span>
