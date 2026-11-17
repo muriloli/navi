@@ -41,6 +41,11 @@ function useMonth(month: string) {
   return { data, error };
 }
 
+const monthLabel = (d: Date) => {
+  const text = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return text[0].toUpperCase() + text.slice(1);
+};
+
 function Heatmap({ date, days }: { date: Date; days?: number[] }) {
   const lead = new Date(date.getFullYear(), date.getMonth(), 1).getDay();
   const length = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
@@ -49,7 +54,7 @@ function Heatmap({ date, days }: { date: Date; days?: number[] }) {
   const isThisMonth = key(today) === key(date);
 
   return (
-    <div className="grid grid-cols-7 gap-[5px]">
+    <div className="grid w-fit grid-cols-[repeat(7,21px)] gap-[5px]">
       {WEEKDAYS.map((d, i) => (
         <span key={i} className="text-center text-[9.5px] font-medium text-white/30">
           {d}
@@ -63,13 +68,10 @@ function Heatmap({ date, days }: { date: Date; days?: number[] }) {
         const level = count ? 0.28 + 0.72 * Math.sqrt(count / max) : 0;
         const best = count === max && count > 0;
         return (
-          <motion.span
+          <span
             key={i}
             title={days ? `${i + 1}: ${count} commit${count === 1 ? "" : "s"}` : undefined}
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: days ? 1 : [0.35, 0.7, 0.35], scale: 1 }}
-            transition={days ? { delay: i * 0.008, type: "spring", stiffness: 500, damping: 30 } : { repeat: Infinity, duration: 1.4 }}
-            className="h-[17px] rounded-[5px]"
+            className="aspect-square rounded-[6px] transition-[background-color,box-shadow] duration-500"
             style={{
               background: level ? `rgb(${GREEN} / ${level})` : "rgb(255 255 255 / 0.06)",
               boxShadow: [
@@ -132,7 +134,7 @@ function Radar({ data }: { data?: Month }) {
       })}
       <motion.g
         style={{ originX: `${c}px`, originY: `${c}px` }}
-        initial={{ scale: 0, opacity: 0 }}
+        initial={data ? false : { scale: 0, opacity: 0 }}
         animate={{ scale: data ? 1 : 0, opacity: data ? 1 : 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 22, delay: 0.15 }}
       >
@@ -184,10 +186,8 @@ function CommitsTab() {
             </button>
           </div>
         </div>
-        <span className="-mt-1.5 text-[11px] capitalize text-white/40">
-          {date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
-        </span>
-        {error ? <span className="text-[12px] text-red-300/80">{error}</span> : <Heatmap key={key(date)} date={date} days={data?.days} />}
+        <span className="-mt-1.5 text-[11px] text-white/40">{monthLabel(date)}</span>
+        {error ? <span className="text-[12px] text-red-300/80">{error}</span> : <Heatmap date={date} days={data?.days} />}
       </div>
       <div className="min-w-0 flex-1 p-2">
         <Radar data={data} />
