@@ -207,13 +207,16 @@ export function Island() {
   }, [mode, size.w, size.h, top, scale]);
 
   const light = settings.adaptiveColor && darkBackdrop;
+  const glass = settings.material === "glass";
   const accent = accentOf(settings, media.accent);
   const glow = accent && settings.glow > 0 && (showMedia || mode !== "compact") ? settings.glow : 0;
   const glowColor = accent ?? "0 0 0";
   const boxShadow = [
     `0 0 ${12 + 26 * glow}px rgb(${glowColor} / ${glow ? 0.12 + 0.3 * glow : 0})`,
     `0 10px 30px rgb(0 0 0 / ${mode === "expanded" ? 0.35 : 0})`,
-    `inset 0 0 0 0.5px rgb(${light ? "0 0 0" : "255 255 255"} / 0.07)`,
+    ...(glass
+      ? ["inset 0 1px 0.5px rgb(255 255 255 / 0.45)", "inset 0 -1px 1px rgb(255 255 255 / 0.12)", "inset 0 0 0 0.5px rgb(255 255 255 / 0.22)"]
+      : [`inset 0 0 0 0.5px rgb(${light ? "0 0 0" : "255 255 255"} / 0.07)`]),
   ].join(", ");
 
   const reduced = settings.reducedMotion;
@@ -238,10 +241,16 @@ export function Island() {
           y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
           opacity: mode === "hidden" ? 0 : 1,
           boxShadow,
-          backgroundColor: light ? "#fff" : "#000",
+          backgroundColor: glass ? (light ? "rgba(255,255,255,0.55)" : "rgba(18,18,22,0.5)") : light ? "#fff" : "#000",
         }}
         transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
+        {glass && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ background: "linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(255 255 255 / 0.04))" }}
+          />
+        )}
         <motion.div
           className="pointer-events-none absolute inset-0"
           style={{ background: `radial-gradient(120% 90% at 12% 0%, rgb(${glowColor} / 0.22), transparent 62%)` }}

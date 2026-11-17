@@ -158,6 +158,14 @@ fn is_foreground_fullscreen() -> bool {
     }
 }
 
+/// Setting `hideInApps`: process names (without `.exe`) that hide the island while focused.
+fn hidden_by_app(sys: &mut sysinfo::System) -> bool {
+    let Some(current) = crate::spotify::foreground_app(sys) else { return false };
+    crate::settings::read()["hideInApps"]
+        .as_array()
+        .is_some_and(|apps| apps.iter().filter_map(|a| a.as_str()).any(|a| a.to_lowercase().trim_end_matches(".exe") == current))
+}
+
 pub fn start(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
     let _ = window.set_ignore_cursor_events(true);
@@ -166,13 +174,15 @@ pub fn start(app: &AppHandle) {
         let mut placement = place(&window);
         let mut hovering = false;
         let mut fullscreen = false;
+        let mut sys = sysinfo::System::new();
 
         for tick in 0u64.. {
             std::thread::sleep(Duration::from_millis(16));
 
             if tick % 60 == 0 {
                 placement = place(&window).or(placement);
-                let now_fullscreen = is_foreground_fullscreen();
+                // ponytail: re-reads settings.json every second; cache it on save if that ever shows up in a profile.
+                let now_fullscreen = is_foreground_fullscreen() || hidden_by_app(&mut sys);
                 if now_fullscreen != fullscreen {
                     fullscreen = now_fullscreen;
                     let _ = window.emit("island://fullscreen", fullscreen);

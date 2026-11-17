@@ -11,6 +11,8 @@ export interface Settings {
   glow: number;
   reducedMotion: boolean;
   adaptiveColor: boolean;
+  material: "solid" | "glass";
+  hideInApps: string[];
   modules: Record<string, boolean>;
   shortcut: string;
   chatShortcut: string;
@@ -44,6 +46,8 @@ export const defaultSettings: Settings = {
   glow: 0.6,
   reducedMotion: false,
   adaptiveColor: true,
+  material: "solid",
+  hideInApps: [],
   modules: {},
   shortcut: "Alt+Shift+Space",
   chatShortcut: "Alt+Shift+KeyC",
