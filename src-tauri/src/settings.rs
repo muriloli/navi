@@ -1,6 +1,24 @@
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use tauri::{AppHandle, Emitter};
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+/// Changes some top-level keys and applies them as if they had been changed in Configurações
+/// (the island and the settings window follow through `settings://changed`). For AI tools.
+pub fn patch(changes: Value) -> Result<(), String> {
+    let app = APP.get().ok_or("A Navi ainda está iniciando")?.clone();
+    let mut settings = read();
+    if let (Some(current), Some(changes)) = (settings.as_object_mut(), changes.as_object()) {
+        current.extend(changes.clone());
+    }
+    save_settings(app, settings)
+}
 
 // The full schema lives in the frontend (src/settings.ts); Rust only reads the keys it needs.
 pub(crate) fn data_dir() -> PathBuf {

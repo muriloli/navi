@@ -203,6 +203,8 @@ const TOOL_MODULES = [
   { id: "gmail", label: "Gmail", hint: "Ler e resumir e-mails e avisar quando chegar um novo (só leitura)" },
   { id: "rgb", label: "Luzes RGB", hint: "Cor, efeito e brilho da RAM e do teclado via OpenRGB (servidor SDK ligado)" },
   { id: "spotify", label: "Spotify", hint: "Tocar, enfileirar, curtir e montar filas; criar playlist pede confirmação" },
+  { id: "displayControl", label: "Perfis de tela", hint: "Trocar o perfil da aba Tela e ajustar brilho e contraste" },
+  { id: "discordControl", label: "Discord", hint: "Ver a call, mutar e mudar o volume de alguém, mutar o seu microfone" },
   { id: "mcp", label: "Servidores MCP", hint: "Toda chamada pede confirmação" },
 ];
 

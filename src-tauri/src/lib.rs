@@ -165,6 +165,7 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle();
+            settings::init(handle);
             build_tray(handle)?;
             shortcut::apply(handle, &settings::read());
             wake::apply(handle, &settings::read());

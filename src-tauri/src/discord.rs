@@ -176,6 +176,135 @@ pub fn discord_set_self(mute: Option<bool>, deaf: Option<bool>) -> Result<(), St
     send(Msg::SetSelf { mute, deaf })
 }
 
+/// The state when the call can be controlled, or why not, in words for the AI.
+fn ready() -> Result<State, String> {
+    let state = discord_state();
+    match state.status {
+        "ready" => Ok(state),
+        "setup" => Err("O Discord não está configurado na Navi (Configurações → Contas → Discord).".into()),
+        "login" | "authorizing" => Err("A Navi ainda não foi autorizada no Discord: falta clicar em Conectar na aba Discord.".into()),
+        _ => Err("O Discord não está aberto no PC.".into()),
+    }
+}
+
+fn call_status() -> Result<String, String> {
+    let state = ready()?;
+    let Some(channel) = &state.channel else {
+        return Ok(format!("Conectado como {}, fora de uma call.", state.user));
+    };
+    let mut lines = vec![
+        format!("Call: {channel}"),
+        format!("Você ({}): microfone {}, áudio {}", state.user, if state.mute { "mutado" } else { "ligado" }, if state.deaf { "ensurdecido" } else { "ligado" }),
+    ];
+    for m in &state.members {
+        let mut notes = vec![format!("volume {}%", m.volume)];
+        if m.mute {
+            notes.push("mutado por você".into());
+        }
+        if m.self_deaf {
+            notes.push("ensurdecido".into());
+        } else if m.self_mute {
+            notes.push("com o microfone desligado".into());
+        }
+        lines.push(format!("- {}: {}", m.name, notes.join(", ")));
+    }
+    if state.members.is_empty() {
+        lines.push("Só você na call.".into());
+    }
+    Ok(lines.join("\n"))
+}
+
+/// A person in the call by name: exact (ignoring case) first, then by part of the name.
+fn find_member<'a>(members: &'a [Member], name: &str) -> Result<&'a Member, String> {
+    let wanted = name.trim().to_lowercase();
+    if let Some(m) = members.iter().find(|m| m.name.to_lowercase() == wanted) {
+        return Ok(m);
+    }
+    let partial: Vec<&Member> = members.iter().filter(|m| m.name.to_lowercase().contains(&wanted)).collect();
+    let everyone = || members.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ");
+    match partial.as_slice() {
+        [m] => Ok(m),
+        [] => Err(format!("Ninguém chamado \"{name}\" na call. Estão na call: {}.", everyone())),
+        _ => Err(format!("\"{name}\" combina com mais de uma pessoa: {}. Pergunte ao usuário qual.", partial.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+fn set(input: &Value) -> Result<String, String> {
+    use crate::ai::tools::arg;
+    let state = ready()?;
+    if state.channel.is_none() {
+        return Err("O usuário não está em uma call agora.".into());
+    }
+    let who = arg(input, "who")?;
+    let mute = input["mute"].as_bool();
+    if ["eu", "me", "mim", "meu", "self"].contains(&who.trim().to_lowercase().as_str()) {
+        let deaf = input["deaf"].as_bool();
+        if mute.is_none() && deaf.is_none() {
+            return Err("Para você mesmo, informe mute (microfone) e/ou deaf (ensurdecer).".into());
+        }
+        discord_set_self(mute, deaf)?;
+        let mut done = Vec::new();
+        if let Some(m) = mute {
+            done.push(if m { "microfone mutado" } else { "microfone ligado" });
+        }
+        if let Some(d) = deaf {
+            done.push(if d { "ensurdecido" } else { "voltou a ouvir" });
+        }
+        return Ok(format!("Você: {}.", done.join(", ")));
+    }
+    let member = find_member(&state.members, who)?;
+    let volume = input["volume"].as_u64().map(|v| v.min(200) as u32);
+    if mute.is_none() && volume.is_none() {
+        return Err("Informe mute e/ou volume.".into());
+    }
+    discord_set_user(member.id.clone(), volume, mute)?;
+    let mut done = Vec::new();
+    if let Some(m) = mute {
+        done.push(if m { "mutado".to_owned() } else { "desmutado".to_owned() });
+    }
+    if let Some(v) = volume {
+        done.push(format!("volume em {v}%"));
+    }
+    Ok(format!("{}: {} (só para você).", member.name, done.join(", ")))
+}
+
+pub const TOOLS: &[crate::ai::tools::Tool] = &[
+    crate::ai::tools::Tool {
+        name: "discord_call",
+        description: "Mostra a call de voz do Discord em que o usuário está: o canal, quem está nela com o volume de cada um e quem está mutado, e o microfone e o áudio do próprio usuário.",
+        schema: || json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |_| "Vendo a call do Discord".into(),
+        run: |_| call_status(),
+    },
+    crate::ai::tools::Tool {
+        name: "discord_set",
+        description: "Na call do Discord: muta ou desmuta uma pessoa e muda o volume dela (0 a 200%, 100 = normal), só para o usuário, como no menu do Discord. Com who \"eu\", muta ou liga o microfone do próprio usuário (mute) e o ensurdece ou não (deaf). who é o nome da pessoa como aparece na call; parte do nome serve. Se o nome for ambíguo, a ferramenta lista as opções.",
+        schema: || json!({
+            "type": "object",
+            "properties": {
+                "who": { "type": "string", "description": "Nome de quem está na call, ou eu" },
+                "mute": { "type": "boolean", "description": "true muta, false desmuta" },
+                "volume": { "type": "integer", "minimum": 0, "maximum": 200, "description": "Volume da pessoa em %" },
+                "deaf": { "type": "boolean", "description": "Só com who eu: true ensurdece, false volta a ouvir" },
+            },
+            "required": ["who"],
+            "additionalProperties": false,
+        }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |i| {
+            let who = i["who"].as_str().unwrap_or_default();
+            match (i["mute"].as_bool(), i["volume"].as_u64()) {
+                (Some(true), _) => format!("Discord: mutando {who}"),
+                (Some(false), _) => format!("Discord: desmutando {who}"),
+                (None, Some(v)) => format!("Discord: volume de {who} em {v}%"),
+                _ => format!("Discord: ajustando {who}"),
+            }
+        },
+        run: set,
+    },
+];
+
 async fn post_token(form: &[(&str, &str)]) -> Result<Value, String> {
     let response = reqwest::Client::new().post(TOKEN_URL).form(form).send().await.map_err(|e| e.to_string())?;
     let status = response.status();
