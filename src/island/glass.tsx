@@ -6,7 +6,7 @@ const GLASS_MARGIN = 16;
 const FRAME_MS = 80;
 /** Width of the refracting rim, and how far it bends the backdrop. */
 const BEZEL = 14;
-const REFRACTION = -44;
+const REFRACTION = -22;
 
 /**
  * Displacement map for a rounded rect: neutral grey in the middle, red ramps left→right and blue
@@ -71,7 +71,7 @@ export function GlassBackdrop({ w, h, radius, active }: { w: number; h: number; 
     <>
       <svg width="0" height="0" className="absolute">
         <filter id="navi-glass" x="0" y="0" width="1" height="1" primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="blur" />
+          <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
           <feImage href={map} x={GLASS_MARGIN} y={GLASS_MARGIN} width={w} height={h} preserveAspectRatio="none" result="map" />
           <feDisplacementMap in="blur" in2="map" scale={REFRACTION} xChannelSelector="R" yChannelSelector="B" />
         </filter>
