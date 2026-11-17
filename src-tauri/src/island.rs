@@ -4,7 +4,7 @@
 //! turns mouse input on only while the cursor is over the pill.
 
 use serde::Deserialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
@@ -14,10 +14,11 @@ use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, MONITORINFO, MONITOR_DEFAULTTONULL,
-    MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
+    MONITOR_DEFAULTTOPRIMARY, SRCCOPY, SetStretchBltMode, StretchBlt, HALFTONE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, SetWindowDisplayAffinity,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
 };
 
 /// Margin around the pill that still counts as hovering it. Above the pill the margin reaches
@@ -30,6 +31,8 @@ const SAMPLE_WIDTH: f64 = 24.0;
 /// Hysteresis so the pill doesn't flicker on mid-grey backgrounds.
 const DARK_ENTER: f32 = 0.2;
 const DARK_EXIT: f32 = 0.3;
+/// Must match `GLASS_MARGIN` in Island.tsx: extra backdrop the refraction pulls in from past the edge.
+const GLASS_MARGIN: f64 = 16.0;
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct Rect {
@@ -54,9 +57,15 @@ impl Rect {
 static ISLAND_RECT: Mutex<Rect> = Mutex::new(Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 });
 
 static BACKDROP_DARK: AtomicBool = AtomicBool::new(false);
-/// Whether a fullscreen window is in the foreground. Kept so the frontend can ask
-/// on load: the first `island://fullscreen` event can fire before the webview is listening.
-static FULLSCREEN: AtomicBool = AtomicBool::new(false);
+/// How the island presents itself, as an index into `PRESENCE`. Kept so the frontend can ask
+/// on load: the first `island://presence` event can fire before the webview is listening.
+static PRESENCE_NOW: AtomicU8 = AtomicU8::new(SHOWN);
+const SHOWN: u8 = 0;
+/// Resting as a thin bar over a fullscreen window (`showInFullscreen` on).
+const SLIM: u8 = 1;
+/// Out of sight: a fullscreen window without `showInFullscreen`, or an app listed in `hideInApps`.
+const HIDDEN: u8 = 2;
+const PRESENCE: [&str; 3] = ["shown", "slim", "hidden"];
 /// Mirrors the `adaptiveColor` setting: the backdrop is only sampled while something uses it.
 static ADAPTIVE_COLOR: AtomicBool = AtomicBool::new(true);
 /// Mirrors the `showInFullscreen` setting: when on, a fullscreen window does not hide the island.
@@ -80,8 +89,69 @@ pub fn is_backdrop_dark() -> bool {
 }
 
 #[tauri::command]
-pub fn is_fullscreen() -> bool {
-    FULLSCREEN.load(Ordering::Relaxed)
+pub fn island_presence() -> &'static str {
+    PRESENCE[PRESENCE_NOW.load(Ordering::Relaxed) as usize]
+}
+
+/// Liquid Glass: hides the island from screen capture, so its own backdrop grab sees only what is
+/// behind it (side effect: it also disappears from screenshots and screen sharing).
+#[tauri::command]
+pub fn island_glass(window: WebviewWindow, on: bool) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    unsafe { SetWindowDisplayAffinity(HWND(hwnd.0), if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) }.map_err(|e| e.to_string())
+}
+
+/// The screen behind the pill plus `GLASS_MARGIN` on every side, at half resolution:
+/// `[width u32 LE][height u32 LE]` then RGBA pixels.
+#[tauri::command(async)]
+pub fn island_backdrop(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
+    let rect = *ISLAND_RECT.lock().unwrap();
+    if rect.width == 0.0 {
+        return Err("hidden".into());
+    }
+    let origin = window.outer_position().map_err(|e| e.to_string())?;
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let px = |v: f64| (v * scale).round() as i32;
+    let (left, top) = (origin.x + px(rect.x - GLASS_MARGIN), origin.y + px(rect.y - GLASS_MARGIN));
+    let (w, h) = (px(rect.width + 2.0 * GLASS_MARGIN), px(rect.height + 2.0 * GLASS_MARGIN));
+    let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
+    unsafe {
+        let screen = GetDC(HWND::default());
+        let mem = CreateCompatibleDC(screen);
+        let bmp = CreateCompatibleBitmap(screen, dw, dh);
+        let old = SelectObject(mem, bmp);
+        SetStretchBltMode(mem, HALFTONE);
+        let copied = StretchBlt(mem, 0, 0, dw, dh, screen, left, top, w, h, SRCCOPY).as_bool();
+        SelectObject(mem, old);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: dw,
+                biHeight: -dh,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut out = Vec::with_capacity(8 + (dw * dh * 4) as usize);
+        out.extend_from_slice(&(dw as u32).to_le_bytes());
+        out.extend_from_slice(&(dh as u32).to_le_bytes());
+        out.resize(8 + (dw * dh * 4) as usize, 0);
+        let lines = GetDIBits(mem, bmp, 0, dh as u32, Some(out[8..].as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bmp);
+        let _ = DeleteDC(mem);
+        ReleaseDC(HWND::default(), screen);
+        if !copied || lines == 0 {
+            return Err("capture failed".into());
+        }
+        for p in out[8..].chunks_exact_mut(4) {
+            p.swap(0, 2);
+            p[3] = 255;
+        }
+        Ok(tauri::ipc::Response::new(out))
+    }
 }
 
 /// Mean luminance (0..1) of a screen region, in physical pixels.
@@ -183,6 +253,14 @@ fn is_foreground_fullscreen() -> bool {
     }
 }
 
+/// Setting `hideInApps`: process names (without `.exe`) that hide the island while focused.
+fn hidden_by_app(sys: &mut sysinfo::System) -> bool {
+    let Some(current) = crate::spotify::foreground_app(sys) else { return false };
+    crate::settings::read()["hideInApps"]
+        .as_array()
+        .is_some_and(|apps| apps.iter().filter_map(|a| a.as_str()).any(|a| a.to_lowercase().trim_end_matches(".exe") == current))
+}
+
 pub fn start(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else { return };
     let _ = window.set_ignore_cursor_events(true);
@@ -190,24 +268,31 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let mut placement = place(&window);
         let mut hovering = false;
-        let mut fullscreen = false;
+        let mut presence = SHOWN;
+        let mut sys = sysinfo::System::new();
 
         for tick in 0u64.. {
             std::thread::sleep(Duration::from_millis(16));
 
             if tick % 60 == 0 {
                 placement = place(&window).or(placement);
-                let now_fullscreen = is_foreground_fullscreen();
-                if now_fullscreen != fullscreen {
-                    fullscreen = now_fullscreen;
-                    FULLSCREEN.store(fullscreen, Ordering::Relaxed);
-                    let _ = window.emit("island://fullscreen", fullscreen);
+                // ponytail: re-reads settings.json every second; cache it on save if that ever shows up in a profile.
+                let now = if hidden_by_app(&mut sys) {
+                    HIDDEN
+                } else if !is_foreground_fullscreen() {
+                    SHOWN
+                } else if SHOW_IN_FULLSCREEN.load(Ordering::Relaxed) {
+                    SLIM
+                } else {
+                    HIDDEN
+                };
+                if now != presence {
+                    presence = now;
+                    PRESENCE_NOW.store(presence, Ordering::Relaxed);
+                    let _ = window.emit("island://presence", PRESENCE[presence as usize]);
                 }
             }
-
-            // The frontend decides what a fullscreen window means (hide, or rest as a thin bar when
-            // `showInFullscreen` is on); here it only matters whether the island is hidden.
-            let hidden = fullscreen && !SHOW_IN_FULLSCREEN.load(Ordering::Relaxed);
+            let hidden = presence == HIDDEN;
 
             let Some((origin, scale)) = placement else { continue };
 

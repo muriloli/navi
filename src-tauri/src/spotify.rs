@@ -441,7 +441,7 @@ struct Suggestion {
     name: String,
 }
 
-fn foreground_app(sys: &mut System) -> Option<String> {
+pub(crate) fn foreground_app(sys: &mut System) -> Option<String> {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
     let pid = Pid::from_u32(pid);

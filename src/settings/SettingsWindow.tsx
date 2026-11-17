@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, Keyboard, MessageCircle, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, EyeOff, Keyboard, MessageCircle, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -399,6 +399,41 @@ function Spotify() {
   );
 }
 
+function HideInApps() {
+  const s = useSettings();
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const app = draft.trim().replace(/\.exe$/i, "");
+    if (app && !s.hideInApps.some((a) => a.toLowerCase() === app.toLowerCase())) updateSettings({ hideInApps: [...s.hideInApps, app] });
+    setDraft("");
+  };
+
+  return (
+    <>
+      <Row label="Adicionar app" hint="Nome do processo, como aparece no Gerenciador de Tarefas → Detalhes (ex.: Code, chrome, Teams)">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          onBlur={add}
+          placeholder="Code"
+          className={`w-56 ${inputClass}`}
+        />
+      </Row>
+      {s.hideInApps.map((app) => (
+        <Row key={app} label={app} hint="A ilha some enquanto este app estiver em foco">
+          <button
+            onClick={() => updateSettings({ hideInApps: s.hideInApps.filter((a) => a !== app) })}
+            className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+          >
+            Remover
+          </button>
+        </Row>
+      ))}
+    </>
+  );
+}
+
 /** Edits an object setting as JSON; saves only when it parses. */
 function JsonField({ value, onChange, placeholder }: { value: object; onChange: (v: Record<string, never>) => void; placeholder: string }) {
   const [text, setText] = useState(() => (Object.keys(value).length ? JSON.stringify(value, null, 2) : ""));
@@ -578,6 +613,16 @@ export function SettingsWindow() {
               <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.glow * 100)}%</span>
             </div>
           </Row>
+          <Row label="Material" hint="Liquid Glass deixa a ilha translúcida, com reflexo nas bordas">
+            <Segmented
+              value={s.material}
+              options={[
+                { value: "solid", label: "Sólido" },
+                { value: "glass", label: "Liquid Glass" },
+              ]}
+              onChange={(material) => updateSettings({ material })}
+            />
+          </Row>
           <Row label="Cor automática" hint="Fica branca sobre fundos escuros e volta a ser preta nos claros">
             <Toggle checked={s.adaptiveColor} onChange={(adaptiveColor) => updateSettings({ adaptiveColor })} />
           </Row>
@@ -587,6 +632,10 @@ export function SettingsWindow() {
           <Row label="Mostrar em tela cheia" hint="Mantém a ilha visível sobre vídeos e jogos em tela cheia">
             <Toggle checked={s.showInFullscreen} onChange={(showInFullscreen) => updateSettings({ showInFullscreen })} />
           </Row>
+        </Section>
+
+        <Section icon={EyeOff} title="Esconder em apps">
+          <HideInApps />
         </Section>
 
         <Section icon={Puzzle} title="Módulos">

@@ -12,6 +12,8 @@ export interface Settings {
   reducedMotion: boolean;
   adaptiveColor: boolean;
   showInFullscreen: boolean;
+  material: "solid" | "glass";
+  hideInApps: string[];
   modules: Record<string, boolean>;
   shortcut: string;
   chatShortcut: string;
@@ -46,6 +48,8 @@ export const defaultSettings: Settings = {
   reducedMotion: false,
   adaptiveColor: true,
   showInFullscreen: false,
+  material: "solid",
+  hideInApps: [],
   modules: {},
   shortcut: "Alt+Shift+Space",
   chatShortcut: "Alt+Shift+KeyC",

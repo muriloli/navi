@@ -11,6 +11,7 @@ import { Artwork, Visualizer } from "../modules/media/parts";
 import { isActive, TimerCompact, useTimer } from "../modules/timer";
 import { dismissActivity, useActivities } from "./activities";
 import { islandState } from "./state";
+import { GlassBackdrop } from "./glass";
 
 // Must match the main window size in tauri.conf.json.
 const WINDOW_WIDTH = 800;
@@ -30,22 +31,26 @@ const INSTANT: Transition = { duration: 0.12 };
 const CONTENT_IN: Transition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] };
 const CONTENT_OUT: Transition = { duration: 0.14, ease: "easeIn" };
 
+/** Decided in island.rs: hidden by a fullscreen window or a `hideInApps` app, or, with
+ * `showInFullscreen` on, resting as a thin bar over the fullscreen window until hovered. */
+type Presence = "shown" | "slim" | "hidden";
+
 let modulesStarted = false;
 
 function useWindowSignals() {
   const [hovered, setHovered] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [presence, setPresence] = useState<Presence>("shown");
   const [darkBackdrop, setDarkBackdrop] = useState(false);
 
   useEffect(() => {
     invoke<boolean>("is_backdrop_dark").then(setDarkBackdrop);
-    invoke<boolean>("is_fullscreen").then(setFullscreen);
+    invoke<Presence>("island_presence").then(setPresence);
     const unlisten = [
       listen<boolean>("island://hover", ({ payload }) => {
         setHovered(payload);
         if (!payload) islandState.set((s) => ({ ...s, pinned: false }));
       }),
-      listen<boolean>("island://fullscreen", ({ payload }) => setFullscreen(payload)),
+      listen<Presence>("island://presence", ({ payload }) => setPresence(payload)),
       listen("island://toggle", () => islandState.set((s) => ({ ...s, pinned: !s.pinned }))),
       listen("island://chat", () => islandState.set((s) => ({ ...s, pinned: true, tab: "ai" }))),
       listen<boolean>("island://backdrop", ({ payload }) => setDarkBackdrop(payload)),
@@ -53,7 +58,7 @@ function useWindowSignals() {
     return () => unlisten.forEach((p) => p.then((off) => off()));
   }, []);
 
-  return { hovered, fullscreen, darkBackdrop };
+  return { hovered, presence, darkBackdrop };
 }
 
 const hexToRgb = (hex: string) => {
@@ -148,11 +153,9 @@ export function Island() {
   const media = useMedia();
   const timer = useTimer();
   const activities = useActivities();
-  const { hovered, fullscreen: covered, darkBackdrop } = useWindowSignals();
-  // A fullscreen window hides the island, unless the user keeps it visible there: then it rests
-  // as a thin bar and only grows on hover.
-  const fullscreen = covered && !settings.showInFullscreen;
-  const slim = covered && settings.showInFullscreen;
+  const { hovered, presence, darkBackdrop } = useWindowSignals();
+  const fullscreen = presence === "hidden";
+  const slim = presence === "slim";
   const { pinned, locked, tab: tabId } = islandState.use();
   const setTabId = (tab: string) => islandState.set((s) => ({ ...s, tab }));
   const [expanded, setExpanded] = useState(false);
@@ -221,13 +224,17 @@ export function Island() {
   }, [mode, size.w, size.h, top, scale]);
 
   const light = settings.adaptiveColor && darkBackdrop;
+  const glassSetting = settings.material === "glass";
+  const glass = glassSetting && (mode === "expanded" || mode === "activity");
   const accent = accentOf(settings, media.accent);
   const glow = accent && settings.glow > 0 && (mode !== "compact" || (showMedia && !slim)) ? settings.glow : 0;
   const glowColor = accent ?? "0 0 0";
   const boxShadow = [
     `0 0 ${12 + 26 * glow}px rgb(${glowColor} / ${glow ? 0.12 + 0.3 * glow : 0})`,
     `0 10px 30px rgb(0 0 0 / ${mode === "expanded" ? 0.35 : 0})`,
-    `inset 0 0 0 0.5px rgb(${light ? "0 0 0" : "255 255 255"} / 0.07)`,
+    ...(glass
+      ? ["inset 0 1px 0.5px rgb(255 255 255 / 0.45)", "inset 0 -1px 1px rgb(255 255 255 / 0.12)", "inset 0 0 0 0.5px rgb(255 255 255 / 0.22)"]
+      : [`inset 0 0 0 0.5px rgb(${light ? "0 0 0" : "255 255 255"} / 0.07)`]),
   ].join(", ");
 
   const reduced = settings.reducedMotion;
@@ -252,10 +259,26 @@ export function Island() {
           y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
           opacity: mode === "hidden" ? 0 : 1,
           boxShadow,
-          backgroundColor: light ? "#fff" : "#000",
+          backgroundColor: glass
+            ? `rgba(${light ? "255,255,255" : "18,18,22"},${mode === "expanded" ? 0.9 : 0.78})`
+            : light ? "#fff" : "#000",
         }}
         transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
+        {glassSetting && <GlassBackdrop w={size.w} h={size.h} radius={radius} active={glass} />}
+        {glass && (
+          <>
+            <motion.div
+              className="pointer-events-none absolute inset-0"
+              animate={{ backgroundColor: `rgba(${light ? "255,255,255" : "12,12,16"},${mode === "expanded" ? 0.5 : 0.3})` }}
+              transition={{ duration: 0.35 }}
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ background: "linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(255 255 255 / 0.04))" }}
+            />
+          </>
+        )}
         <motion.div
           className="pointer-events-none absolute inset-0"
           style={{ background: `radial-gradient(120% 90% at 12% 0%, rgb(${glowColor} / 0.22), transparent 62%)` }}
