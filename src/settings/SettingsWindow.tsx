@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, EyeOff, Keyboard, MessageCircle, Monitor, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Monitor, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -329,6 +329,70 @@ function GoogleCalendar() {
           </button>
         </Row>
       ))}
+    </>
+  );
+}
+
+/** Discord voice controls: the user's own Discord application, since RPC is closed to unapproved apps. */
+function Discord() {
+  const s = useSettings();
+  const [clientId, setClientId] = useState(s.discordClientId);
+  const [status, setStatus] = useState("");
+  const [user, setUser] = useState("");
+
+  useEffect(() => {
+    const read = (d: { status: string; user: string }) => {
+      setStatus(d.status);
+      setUser(d.user);
+    };
+    invoke<{ status: string; user: string }>("discord_state").then(read);
+    const off = listen<{ status: string; user: string }>("discord://state", ({ payload }) => read(payload));
+    return () => void off.then((f) => f());
+  }, []);
+
+  return (
+    <>
+      <Row
+        label="Client ID"
+        hint="discord.com/developers/applications → New Application → OAuth2 → copie o Client ID e, em Redirects, adicione http://localhost"
+      >
+        <input
+          value={clientId}
+          onChange={(e) => setClientId(e.target.value)}
+          onBlur={() => clientId.trim() !== s.discordClientId && updateSettings({ discordClientId: clientId.trim() })}
+          placeholder="número de 18 ou 19 dígitos"
+          className={`w-56 ${inputClass}`}
+        />
+      </Row>
+      <SecretField name="discord_client_secret" label="Client Secret" placeholder="Reset Secret → copiar" hint="Na mesma página OAuth2 do aplicativo" />
+      {status === "ready" ? (
+        <Row label={user || "Conectado"} hint="Conectado. A call aparece na aba Discord da ilha.">
+          <button onClick={() => invoke("discord_disconnect")} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Desconectar
+          </button>
+        </Row>
+      ) : (
+        <Row
+          label="Conectar conta"
+          hint={
+            status === "setup"
+              ? "Preencha o Client ID e o Client Secret primeiro (pode levar alguns segundos para reconhecer)"
+              : status === "closed"
+                ? "Abra o Discord no PC"
+                : status === "authorizing"
+                  ? "Autorize na janela que o Discord abriu"
+                  : "O Discord abre uma janela pedindo sua autorização"
+          }
+        >
+          <button
+            onClick={() => invoke("discord_connect")}
+            disabled={status !== "login"}
+            className="rounded-lg bg-[#5865F2] px-3 py-1.5 text-[12.5px] font-medium text-white disabled:opacity-40"
+          >
+            Conectar
+          </button>
+        </Row>
+      )}
     </>
   );
 }
@@ -838,6 +902,10 @@ export function SettingsWindow() {
 
         <Section icon={MessageCircle} title="WhatsApp">
           <WhatsApp />
+        </Section>
+
+        <Section icon={Headphones} title="Discord">
+          <Discord />
         </Section>
 
         <Section icon={Music} title="Spotify">

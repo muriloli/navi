@@ -1,6 +1,7 @@
 mod ai;
 mod audio;
 mod claude_code;
+mod discord;
 mod display;
 mod focus;
 mod gmail;
@@ -97,6 +98,11 @@ pub fn run() {
             island::set_island_rect,
             island::is_backdrop_dark,
             island::island_presence,
+            discord::discord_state,
+            discord::discord_connect,
+            discord::discord_disconnect,
+            discord::discord_set_user,
+            discord::discord_set_self,
             display::display_active,
             display::display_preview,
             island::island_glass,
@@ -164,6 +170,8 @@ pub fn run() {
             island::start(handle);
             display::apply(&settings::read());
             display::start(handle);
+            discord::apply(&settings::read());
+            discord::start(handle);
             media::start(handle);
             audio::start(handle);
             notifications::start(handle);

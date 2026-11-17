@@ -47,6 +47,7 @@ export interface Settings {
   googleAccounts: string[];
   gmailMuted: string[];
   spotifyClientId: string;
+  discordClientId: string;
   spotifyUser: string;
   musicByApp: Record<string, string>;
   spotifyTasteMonth: string;
@@ -89,6 +90,7 @@ export const defaultSettings: Settings = {
   googleAccounts: [],
   gmailMuted: [],
   spotifyClientId: "",
+  discordClientId: "",
   spotifyUser: "",
   musicByApp: {},
   spotifyTasteMonth: "",
