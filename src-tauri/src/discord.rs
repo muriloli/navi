@@ -413,7 +413,7 @@ impl Session<'_> {
             Msg::Connect if !ready => {
                 set_status(self.app, "authorizing", "");
                 let client_id = self.client_id.clone();
-                self.command("AUTHORIZE", json!({ "client_id": client_id, "scopes": SCOPES }))?;
+                self.command("AUTHORIZE", json!({ "client_id": client_id, "scopes": SCOPES, "redirect_uri": REDIRECT_URI }))?;
             }
             Msg::Disconnect => return Ok(false),
             Msg::SetUser { user_id, volume, mute } if ready => {
