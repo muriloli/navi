@@ -14,10 +14,11 @@ use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, MONITORINFO, MONITOR_DEFAULTTONULL,
-    MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
+    MONITOR_DEFAULTTOPRIMARY, SRCCOPY, SetStretchBltMode, StretchBlt, HALFTONE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, SetWindowDisplayAffinity,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
 };
 
 const HIT_SLOP: f64 = 4.0;
@@ -27,6 +28,8 @@ const SAMPLE_WIDTH: f64 = 24.0;
 /// Hysteresis so the pill doesn't flicker on mid-grey backgrounds.
 const DARK_ENTER: f32 = 0.2;
 const DARK_EXIT: f32 = 0.3;
+/// Must match `GLASS_MARGIN` in Island.tsx: extra backdrop the refraction pulls in from past the edge.
+const GLASS_MARGIN: f64 = 16.0;
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct Rect {
@@ -57,6 +60,67 @@ pub fn set_island_rect(rect: Rect) {
 #[tauri::command]
 pub fn is_backdrop_dark() -> bool {
     BACKDROP_DARK.load(Ordering::Relaxed)
+}
+
+/// Liquid Glass: hides the island from screen capture, so its own backdrop grab sees only what is
+/// behind it (side effect: it also disappears from screenshots and screen sharing).
+#[tauri::command]
+pub fn island_glass(window: WebviewWindow, on: bool) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    unsafe { SetWindowDisplayAffinity(HWND(hwnd.0), if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) }.map_err(|e| e.to_string())
+}
+
+/// The screen behind the pill plus `GLASS_MARGIN` on every side, at half resolution:
+/// `[width u32 LE][height u32 LE]` then RGBA pixels.
+#[tauri::command(async)]
+pub fn island_backdrop(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
+    let rect = *ISLAND_RECT.lock().unwrap();
+    if rect.width == 0.0 {
+        return Err("hidden".into());
+    }
+    let origin = window.outer_position().map_err(|e| e.to_string())?;
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let px = |v: f64| (v * scale).round() as i32;
+    let (left, top) = (origin.x + px(rect.x - GLASS_MARGIN), origin.y + px(rect.y - GLASS_MARGIN));
+    let (w, h) = (px(rect.width + 2.0 * GLASS_MARGIN), px(rect.height + 2.0 * GLASS_MARGIN));
+    let (dw, dh) = ((w / 2).max(1), (h / 2).max(1));
+    unsafe {
+        let screen = GetDC(HWND::default());
+        let mem = CreateCompatibleDC(screen);
+        let bmp = CreateCompatibleBitmap(screen, dw, dh);
+        let old = SelectObject(mem, bmp);
+        SetStretchBltMode(mem, HALFTONE);
+        let copied = StretchBlt(mem, 0, 0, dw, dh, screen, left, top, w, h, SRCCOPY).as_bool();
+        SelectObject(mem, old);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: dw,
+                biHeight: -dh,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut out = Vec::with_capacity(8 + (dw * dh * 4) as usize);
+        out.extend_from_slice(&(dw as u32).to_le_bytes());
+        out.extend_from_slice(&(dh as u32).to_le_bytes());
+        out.resize(8 + (dw * dh * 4) as usize, 0);
+        let lines = GetDIBits(mem, bmp, 0, dh as u32, Some(out[8..].as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bmp);
+        let _ = DeleteDC(mem);
+        ReleaseDC(HWND::default(), screen);
+        if !copied || lines == 0 {
+            return Err("capture failed".into());
+        }
+        for p in out[8..].chunks_exact_mut(4) {
+            p.swap(0, 2);
+            p[3] = 255;
+        }
+        Ok(tauri::ipc::Response::new(out))
+    }
 }
 
 /// Mean luminance (0..1) of a screen region, in physical pixels.

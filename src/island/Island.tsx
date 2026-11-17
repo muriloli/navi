@@ -11,6 +11,7 @@ import { Artwork, Visualizer } from "../modules/media/parts";
 import { isActive, TimerCompact, useTimer } from "../modules/timer";
 import { dismissActivity, useActivities } from "./activities";
 import { islandState } from "./state";
+import { GlassBackdrop } from "./glass";
 
 // Must match the main window size in tauri.conf.json.
 const WINDOW_WIDTH = 800;
@@ -248,10 +249,18 @@ export function Island() {
         transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
         {glass && (
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ background: "linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(255 255 255 / 0.04))" }}
-          />
+          <>
+            <GlassBackdrop w={size.w} h={size.h} radius={radius} active={mode !== "hidden"} />
+            <motion.div
+              className="pointer-events-none absolute inset-0"
+              animate={{ backgroundColor: `rgba(${light ? "255,255,255" : "12,12,16"},${mode === "expanded" ? 0.5 : 0.3})` }}
+              transition={{ duration: 0.35 }}
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ background: "linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(255 255 255 / 0.04))" }}
+            />
+          </>
         )}
         <motion.div
           className="pointer-events-none absolute inset-0"
