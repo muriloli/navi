@@ -54,8 +54,8 @@ fn show_settings(app: &AppHandle) -> Result<(), String> {
     }
     WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html#settings".into()))
         .title("Navi — Configurações")
-        .inner_size(760.0, 540.0)
-        .min_inner_size(640.0, 460.0)
+        .inner_size(900.0, 620.0)
+        .min_inner_size(720.0, 480.0)
         .center()
         .transparent(true)
         .theme(Some(tauri::Theme::Dark))

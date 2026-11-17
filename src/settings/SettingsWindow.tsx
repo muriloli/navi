@@ -1,20 +1,18 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { motion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Monitor, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Music, Palette, Puzzle, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
 
 const ACCENTS = ["#0A84FF", "#30D158", "#FF9F0A", "#FF375F", "#BF5AF2", "#64D2FF", "#FFD60A"];
 
-function Section({ icon: Icon, title, children }: { icon: typeof Palette; title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="flex items-center gap-2 px-1 text-[12px] font-medium uppercase tracking-wide text-white/45">
-        <Icon size={13} strokeWidth={2} />
-        {title}
-      </h2>
+      {title && <h2 className="px-1 text-[12px] font-medium uppercase tracking-wide text-white/45">{title}</h2>}
       <div className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.045]">
         {children}
       </div>
@@ -667,6 +665,39 @@ function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint }
   );
 }
 
+interface Page {
+  id: string;
+  group: string;
+  label: string;
+  icon: LucideIcon;
+  /** Tile color as "r g b". */
+  rgb: string;
+  description: string;
+  content: React.ReactNode;
+}
+
+const GROUPS = [
+  { id: "geral", label: "Geral" },
+  { id: "ia", label: "Inteligência" },
+  { id: "contas", label: "Contas" },
+];
+
+function IconTile({ icon: Icon, rgb, size }: { icon: LucideIcon; rgb: string; size: number }) {
+  return (
+    <span
+      className="relative grid shrink-0 place-items-center rounded-[28%] text-white"
+      style={{
+        width: size,
+        height: size,
+        background: `linear-gradient(160deg, rgb(${rgb}), rgb(${rgb} / 0.72))`,
+        boxShadow: `inset 0 0.5px 0 rgb(255 255 255 / 0.35), 0 2px 8px rgb(${rgb} / 0.25)`,
+      }}
+    >
+      <Icon size={Math.round(size * 0.58)} strokeWidth={2.1} />
+    </span>
+  );
+}
+
 export function SettingsWindow() {
   const s = useSettings();
   const [autostart, setAutostart] = useState(false);
@@ -682,264 +713,421 @@ export function SettingsWindow() {
   const shortcutHint = (combo: string, hint: string) =>
     conflicts.includes(combo) ? "Em uso por outro programa. Escolha outra combinação." : hint;
 
-  return (
-    <div className="h-full overflow-y-auto text-white [scrollbar-width:thin]">
-      <div className="mx-auto flex max-w-[620px] flex-col gap-6 px-6 py-7">
-        <header className="flex items-center gap-3 px-1">
-          <div className="h-[22px] w-[52px] rounded-full bg-black shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.15)]" />
-          <div>
-            <h1 className="text-[20px] font-semibold tracking-tight">Navi</h1>
-            <p className="text-[12.5px] text-white/50">As mudanças são aplicadas na hora.</p>
+  const pages: Page[] = [
+    {
+      id: "aparencia",
+      group: "geral",
+      label: "Aparência",
+      icon: Palette,
+      rgb: "10 132 255",
+      description: "Posição, tamanho, cores e material da ilha",
+      content: (
+        <>
+          <Section>
+      <Row label="Posição" hint="Flutuante como no iPhone, ou colada ao topo como o notch do Mac">
+        <Segmented
+          value={s.position}
+          options={[
+            { value: "floating", label: "Flutuante" },
+            { value: "notch", label: "Notch" },
+          ]}
+          onChange={(position) => updateSettings({ position })}
+        />
+      </Row>
+      <Row label="Distância do topo" disabled={s.position === "notch"}>
+        <div className="flex w-56 items-center gap-3">
+          <Slider value={s.offsetY} max={40} onChange={(offsetY) => updateSettings({ offsetY })} />
+          <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{s.offsetY}px</span>
+        </div>
+      </Row>
+      <Row label="Tamanho">
+        <div className="flex w-56 items-center gap-3">
+          <Slider value={s.scale} min={0.8} max={1.3} step={0.05} onChange={(scale) => updateSettings({ scale })} />
+          <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.scale * 100)}%</span>
+        </div>
+      </Row>
+      <Row label="Cor de destaque" hint={s.accentMode === "album" ? "Tirada da capa da música tocando" : undefined}>
+        <Segmented
+          value={s.accentMode}
+          options={[
+            { value: "album", label: "Capa do álbum" },
+            { value: "fixed", label: "Fixa" },
+          ]}
+          onChange={(accentMode) => updateSettings({ accentMode })}
+        />
+      </Row>
+      {s.accentMode === "fixed" && (
+        <Row label="Cor">
+          <div className="flex gap-2">
+            {ACCENTS.map((c) => (
+              <button
+                key={c}
+                onClick={() => updateSettings({ accentColor: c })}
+                className="h-6 w-6 rounded-full transition-transform hover:scale-110"
+                style={{ background: c, boxShadow: s.accentColor === c ? `0 0 0 2px #1c1c1e, 0 0 0 4px ${c}` : undefined }}
+              />
+            ))}
           </div>
-        </header>
-
-        <Section icon={Palette} title="Aparência">
-          <Row label="Posição" hint="Flutuante como no iPhone, ou colada ao topo como o notch do Mac">
-            <Segmented
-              value={s.position}
-              options={[
-                { value: "floating", label: "Flutuante" },
-                { value: "notch", label: "Notch" },
-              ]}
-              onChange={(position) => updateSettings({ position })}
-            />
-          </Row>
-          <Row label="Distância do topo" disabled={s.position === "notch"}>
-            <div className="flex w-56 items-center gap-3">
-              <Slider value={s.offsetY} max={40} onChange={(offsetY) => updateSettings({ offsetY })} />
-              <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{s.offsetY}px</span>
-            </div>
-          </Row>
-          <Row label="Tamanho">
-            <div className="flex w-56 items-center gap-3">
-              <Slider value={s.scale} min={0.8} max={1.3} step={0.05} onChange={(scale) => updateSettings({ scale })} />
-              <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.scale * 100)}%</span>
-            </div>
-          </Row>
-          <Row label="Cor de destaque" hint={s.accentMode === "album" ? "Tirada da capa da música tocando" : undefined}>
-            <Segmented
-              value={s.accentMode}
-              options={[
-                { value: "album", label: "Capa do álbum" },
-                { value: "fixed", label: "Fixa" },
-              ]}
-              onChange={(accentMode) => updateSettings({ accentMode })}
-            />
-          </Row>
-          {s.accentMode === "fixed" && (
-            <Row label="Cor">
-              <div className="flex gap-2">
-                {ACCENTS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => updateSettings({ accentColor: c })}
-                    className="h-6 w-6 rounded-full transition-transform hover:scale-110"
-                    style={{ background: c, boxShadow: s.accentColor === c ? `0 0 0 2px #1c1c1e, 0 0 0 4px ${c}` : undefined }}
-                  />
-                ))}
-              </div>
-            </Row>
-          )}
-          <Row label="Intensidade do brilho">
-            <div className="flex w-56 items-center gap-3">
-              <Slider value={s.glow} max={1} step={0.05} onChange={(glow) => updateSettings({ glow })} />
-              <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.glow * 100)}%</span>
-            </div>
-          </Row>
-          <Row label="Material" hint="Liquid Glass deixa a ilha translúcida, com reflexo nas bordas">
-            <Segmented
-              value={s.material}
-              options={[
-                { value: "solid", label: "Sólido" },
-                { value: "glass", label: "Liquid Glass" },
-              ]}
-              onChange={(material) => updateSettings({ material })}
-            />
-          </Row>
-          <Row label="Cor automática" hint="Fica branca sobre fundos escuros e volta a ser preta nos claros">
-            <Toggle checked={s.adaptiveColor} onChange={(adaptiveColor) => updateSettings({ adaptiveColor })} />
-          </Row>
-          <Row label="Reduzir movimento" hint="Troca as molas por transições curtas">
-            <Toggle checked={s.reducedMotion} onChange={(reducedMotion) => updateSettings({ reducedMotion })} />
-          </Row>
-          <Row label="Mostrar em tela cheia" hint="Mantém a ilha visível sobre vídeos e jogos em tela cheia">
-            <Toggle checked={s.showInFullscreen} onChange={(showInFullscreen) => updateSettings({ showInFullscreen })} />
-          </Row>
-        </Section>
-
-        <Section icon={EyeOff} title="Esconder em apps">
-          <HideInApps />
-        </Section>
-
-        <Section icon={Monitor} title="Perfis de tela por app">
-          <DisplayByApp />
-        </Section>
-
-        <Section icon={Puzzle} title="Módulos">
-          {modules.map((m) => (
-            <Row key={m.id} label={m.label}>
-              <Toggle
-                checked={isModuleEnabled(s, m.id)}
-                onChange={(on) => updateSettings({ modules: { ...s.modules, [m.id]: on } })}
-              />
-            </Row>
-          ))}
-        </Section>
-
-        <Section icon={Keyboard} title="Atalho">
-          <Row label="Abrir e fechar a ilha" hint={shortcutHint(s.shortcut, "Clique e pressione a combinação. Esc cancela.")}>
-            <ShortcutRecorder value={s.shortcut} onChange={(shortcut) => updateSettings({ shortcut })} />
-          </Row>
-        </Section>
-
-        <Section icon={Sparkles} title="IA">
-          <SecretField
-            name="anthropic_api_key"
-            label="Chave da API da Anthropic"
-            placeholder="sk-ant-…"
-            hint="Fica no Gerenciador de Credenciais do Windows, nunca em arquivo"
+        </Row>
+      )}
+      <Row label="Intensidade do brilho">
+        <div className="flex w-56 items-center gap-3">
+          <Slider value={s.glow} max={1} step={0.05} onChange={(glow) => updateSettings({ glow })} />
+          <span className="w-9 text-right text-[12px] tabular-nums text-white/50">{Math.round(s.glow * 100)}%</span>
+        </div>
+      </Row>
+      <Row label="Material" hint="Liquid Glass deixa a ilha translúcida, com reflexo nas bordas">
+        <Segmented
+          value={s.material}
+          options={[
+            { value: "solid", label: "Sólido" },
+            { value: "glass", label: "Liquid Glass" },
+          ]}
+          onChange={(material) => updateSettings({ material })}
+        />
+      </Row>
+      <Row label="Cor automática" hint="Fica branca sobre fundos escuros e volta a ser preta nos claros">
+        <Toggle checked={s.adaptiveColor} onChange={(adaptiveColor) => updateSettings({ adaptiveColor })} />
+      </Row>
+      <Row label="Reduzir movimento" hint="Troca as molas por transições curtas">
+        <Toggle checked={s.reducedMotion} onChange={(reducedMotion) => updateSettings({ reducedMotion })} />
+      </Row>
+      <Row label="Mostrar em tela cheia" hint="Mantém a ilha visível sobre vídeos e jogos em tela cheia">
+        <Toggle checked={s.showInFullscreen} onChange={(showInFullscreen) => updateSettings({ showInFullscreen })} />
+      </Row>
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "comportamento",
+      group: "geral",
+      label: "Comportamento",
+      icon: EyeOff,
+      rgb: "142 142 147",
+      description: "Quando a ilha aparece e como a tela se ajusta",
+      content: (
+        <>
+          <Section title="Esconder em apps">
+      <HideInApps />
+          </Section>
+          <Section title="Perfis de tela por app">
+      <DisplayByApp />
+          </Section>
+          <Section title="Sistema">
+      <Row label="Não incomodar durante o foco" hint="Liga o Não incomodar do Windows enquanto o timer de foco roda">
+        <Toggle checked={s.focusDnd} onChange={(focusDnd) => updateSettings({ focusDnd })} />
+      </Row>
+      <Row label="Iniciar com o Windows">
+        <Toggle
+          checked={autostart}
+          onChange={(on) => invoke("set_autostart", { enabled: on }).then(() => setAutostart(on))}
+        />
+      </Row>
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "modulos",
+      group: "geral",
+      label: "Módulos",
+      icon: Puzzle,
+      rgb: "48 209 88",
+      description: "Abas que aparecem na ilha",
+      content: (
+        <>
+          <Section>
+      {modules.map((m) => (
+        <Row key={m.id} label={m.label}>
+          <Toggle
+            checked={isModuleEnabled(s, m.id)}
+            onChange={(on) => updateSettings({ modules: { ...s.modules, [m.id]: on } })}
           />
-          <ApiCost />
-          <Row label="Modelo">
-            <Segmented
-              value={s.aiModel}
-              options={[
-                { value: "claude-opus-5-5", label: "Opus 5.5" },
-                { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-                { value: "claude-haiku-5-5", label: "Haiku 5.5" },
-              ]}
-              onChange={(aiModel) => updateSettings({ aiModel })}
-            />
-          </Row>
-          <Row label="Raciocínio" hint="Mais profundo responde melhor, mas demora e custa mais">
-            <Segmented
-              value={s.aiEffort}
-              options={[
-                { value: "low", label: "Rápido" },
-                { value: "medium", label: "Equilibrado" },
-                { value: "high", label: "Profundo" },
-              ]}
-              onChange={(aiEffort) => updateSettings({ aiEffort })}
-            />
-          </Row>
-          <Row label="Cofre do Obsidian" hint="Pasta do cofre. A memória da IA fica em IA/Memória.">
-            <input
-              value={s.vaultPath}
-              onChange={(e) => updateSettings({ vaultPath: e.target.value })}
-              placeholder="C:\Users\você\Documents\Cofre"
-              spellCheck={false}
-              className={`w-64 ${inputClass}`}
-            />
-          </Row>
-          <Row label="Atalho do chat" hint={shortcutHint(s.chatShortcut, "Abre a ilha direto na conversa")}>
-            <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
-          </Row>
-          <DownloadRow
-            label="Reconhecimento de voz"
-            ready="voice_ready"
-            install="voice_install"
-            readyHint="Whisper local instalado: grátis e offline"
-            missingHint="Whisper local (large-v3-turbo), roda no seu PC. Download único de ~550 MB."
+        </Row>
+      ))}
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "atalhos",
+      group: "geral",
+      label: "Atalhos",
+      icon: Keyboard,
+      rgb: "255 159 10",
+      description: "Combinações de teclas globais",
+      content: (
+        <>
+          <Section>
+      <Row label="Abrir e fechar a ilha" hint={shortcutHint(s.shortcut, "Clique e pressione a combinação. Esc cancela.")}>
+        <ShortcutRecorder value={s.shortcut} onChange={(shortcut) => updateSettings({ shortcut })} />
+      </Row>
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "ia",
+      group: "ia",
+      label: "Assistente",
+      icon: Sparkles,
+      rgb: "191 90 242",
+      description: "Modelo, voz, memória e chave da API",
+      content: (
+        <>
+          <Section>
+      <SecretField
+        name="anthropic_api_key"
+        label="Chave da API da Anthropic"
+        placeholder="sk-ant-…"
+        hint="Fica no Gerenciador de Credenciais do Windows, nunca em arquivo"
+      />
+      <ApiCost />
+      <Row label="Modelo">
+        <Segmented
+          value={s.aiModel}
+          options={[
+            { value: "claude-opus-5-5", label: "Opus 5.5" },
+            { value: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+            { value: "claude-haiku-5-5", label: "Haiku 5.5" },
+          ]}
+          onChange={(aiModel) => updateSettings({ aiModel })}
+        />
+      </Row>
+      <Row label="Raciocínio" hint="Mais profundo responde melhor, mas demora e custa mais">
+        <Segmented
+          value={s.aiEffort}
+          options={[
+            { value: "low", label: "Rápido" },
+            { value: "medium", label: "Equilibrado" },
+            { value: "high", label: "Profundo" },
+          ]}
+          onChange={(aiEffort) => updateSettings({ aiEffort })}
+        />
+      </Row>
+      <Row label="Cofre do Obsidian" hint="Pasta do cofre. A memória da IA fica em IA/Memória.">
+        <input
+          value={s.vaultPath}
+          onChange={(e) => updateSettings({ vaultPath: e.target.value })}
+          placeholder="C:\Users\você\Documents\Cofre"
+          spellCheck={false}
+          className={`w-64 ${inputClass}`}
+        />
+      </Row>
+      <Row label="Atalho do chat" hint={shortcutHint(s.chatShortcut, "Abre a ilha direto na conversa")}>
+        <ShortcutRecorder value={s.chatShortcut} onChange={(chatShortcut) => updateSettings({ chatShortcut })} />
+      </Row>
+      <DownloadRow
+        label="Reconhecimento de voz"
+        ready="voice_ready"
+        install="voice_install"
+        readyHint="Whisper local instalado: grátis e offline"
+        missingHint="Whisper local (large-v3-turbo), roda no seu PC. Download único de ~550 MB."
+      />
+      <Row label="Vocabulário da voz" hint="Nomes que o reconhecimento costuma errar, separados por vírgula">
+        <input
+          value={s.voiceVocabulary}
+          onChange={(e) => updateSettings({ voiceVocabulary: e.target.value })}
+          placeholder="SoftExpert, Tim Maia, Mac DeMarco"
+          spellCheck={false}
+          className={`w-64 ${inputClass}`}
+        />
+      </Row>
+      <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
+        <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
+      </Row>
+      <Row label="Enviar quando eu parar de falar" hint="Desligado, a gravação só termina quando você clica no microfone de novo">
+        <Toggle checked={s.voiceAutoStop} onChange={(voiceAutoStop) => updateSettings({ voiceAutoStop })} />
+      </Row>
+      <Row label="Ativar com “Hey Navi”" hint="Fica escutando “Hey Navi” ou “OK Navi” (reconhecimento do Windows, local) e abre a IA já ouvindo">
+        <Toggle checked={s.wakeWord} onChange={(wakeWord) => updateSettings({ wakeWord })} />
+      </Row>
+      <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
+        <button
+          onClick={() => invoke("open_action_log")}
+          className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+        >
+          Abrir
+        </button>
+      </Row>
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "ferramentas",
+      group: "ia",
+      label: "Ferramentas",
+      icon: Wrench,
+      rgb: "100 210 255",
+      description: "O que a IA pode fazer no seu PC e nas suas contas",
+      content: (
+        <>
+          <Section>
+      {TOOL_MODULES.map((m) => (
+        <Row key={m.id} label={m.label} hint={m.hint}>
+          <Toggle
+            checked={isModuleEnabled(s, m.id)}
+            onChange={(on) => updateSettings({ modules: { ...s.modules, [m.id]: on } })}
           />
-          <Row label="Vocabulário da voz" hint="Nomes que o reconhecimento costuma errar, separados por vírgula">
-            <input
-              value={s.voiceVocabulary}
-              onChange={(e) => updateSettings({ voiceVocabulary: e.target.value })}
-              placeholder="SoftExpert, Tim Maia, Mac DeMarco"
-              spellCheck={false}
-              className={`w-64 ${inputClass}`}
-            />
-          </Row>
-          <Row label="Atalho para falar" hint={shortcutHint(s.voiceShortcut, "Abre a ilha já ouvindo")}>
-            <ShortcutRecorder value={s.voiceShortcut} onChange={(voiceShortcut) => updateSettings({ voiceShortcut })} />
-          </Row>
-          <Row label="Enviar quando eu parar de falar" hint="Desligado, a gravação só termina quando você clica no microfone de novo">
-            <Toggle checked={s.voiceAutoStop} onChange={(voiceAutoStop) => updateSettings({ voiceAutoStop })} />
-          </Row>
-          <Row label="Ativar com “Hey Navi”" hint="Fica escutando “Hey Navi” ou “OK Navi” (reconhecimento do Windows, local) e abre a IA já ouvindo">
-            <Toggle checked={s.wakeWord} onChange={(wakeWord) => updateSettings({ wakeWord })} />
-          </Row>
-          <Row label="Log de ações" hint="Tudo o que a IA executou, com data e resultado">
-            <button
-              onClick={() => invoke("open_action_log")}
-              className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
-            >
-              Abrir
-            </button>
-          </Row>
-        </Section>
-
-        <Section icon={Wrench} title="Ferramentas da IA">
-          {TOOL_MODULES.map((m) => (
-            <Row key={m.id} label={m.label} hint={m.hint}>
-              <Toggle
-                checked={isModuleEnabled(s, m.id)}
-                onChange={(on) => updateSettings({ modules: { ...s.modules, [m.id]: on } })}
-              />
-            </Row>
-          ))}
-          <Row label="Permissões do Claude Code" hint="O que as sessões podem fazer sozinhas ao receber um prompt da ilha">
-            <Segmented
-              value={s.claudeCodePermissionMode}
-              options={[
-                { value: "plan", label: "Só planejar" },
-                { value: "default", label: "Só ler" },
-                { value: "acceptEdits", label: "Editar arquivos" },
-              ]}
-              onChange={(claudeCodePermissionMode) => updateSettings({ claudeCodePermissionMode })}
-            />
-          </Row>
-          <Row label="Apps" hint="Apelidos para open_app: nome → caminho, URL ou atalho" children={null} />
-          <JsonField
-            value={s.apps}
-            onChange={(apps) => updateSettings({ apps })}
-            placeholder={`{
+        </Row>
+      ))}
+      <Row label="Permissões do Claude Code" hint="O que as sessões podem fazer sozinhas ao receber um prompt da ilha">
+        <Segmented
+          value={s.claudeCodePermissionMode}
+          options={[
+            { value: "plan", label: "Só planejar" },
+            { value: "default", label: "Só ler" },
+            { value: "acceptEdits", label: "Editar arquivos" },
+          ]}
+          onChange={(claudeCodePermissionMode) => updateSettings({ claudeCodePermissionMode })}
+        />
+      </Row>
+      <Row label="Apps" hint="Apelidos para open_app: nome → caminho, URL ou atalho" children={null} />
+      <JsonField
+        value={s.apps}
+        onChange={(apps) => updateSettings({ apps })}
+        placeholder={`{
   "softexpert": "https://suaempresa.softexpert.com",
   "projetos": "C:\\Users\\você\\Projetos"
 }`}
-          />
-          <Row label="Servidores MCP" hint="Mesmo formato do Claude Desktop" children={null} />
-          <JsonField
-            value={s.mcpServers}
-            onChange={(mcpServers) => updateSettings({ mcpServers })}
-            placeholder={`{
+      />
+      <Row label="Servidores MCP" hint="Mesmo formato do Claude Desktop" children={null} />
+      <JsonField
+        value={s.mcpServers}
+        onChange={(mcpServers) => updateSettings({ mcpServers })}
+        placeholder={`{
   "filesystem": {
-    "command": "npx",
-    "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\você"]
+"command": "npx",
+"args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\você"]
   }
 }`}
-          />
-          <McpStatus />
-        </Section>
+      />
+      <McpStatus />
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "google",
+      group: "contas",
+      label: "Google",
+      icon: CalendarDays,
+      rgb: "66 133 244",
+      description: "Agenda e Gmail",
+      content: (
+        <>
+          <Section>
+      <GoogleCalendar />
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "whatsapp",
+      group: "contas",
+      label: "WhatsApp",
+      icon: MessageCircle,
+      rgb: "37 211 102",
+      description: "Leitura das conversas para resumos e apontamentos",
+      content: (
+        <>
+          <Section>
+      <WhatsApp />
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "discord",
+      group: "contas",
+      label: "Discord",
+      icon: Headphones,
+      rgb: "88 101 242",
+      description: "Controle da call: volume e mudo por pessoa",
+      content: (
+        <>
+          <Section>
+      <Discord />
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "spotify",
+      group: "contas",
+      label: "Spotify",
+      icon: Music,
+      rgb: "29 185 84",
+      description: "Conta, curtidas e música por app",
+      content: (
+        <>
+          <Section>
+      <Spotify />
+          </Section>
+        </>
+      ),
+    },
+  ];
+  const [pageId, setPageId] = useState(pages[0].id);
+  const page = pages.find((p) => p.id === pageId) ?? pages[0];
 
-        <Section icon={CalendarDays} title="Google (Agenda e Gmail)">
-          <GoogleCalendar />
-        </Section>
-
-        <Section icon={MessageCircle} title="WhatsApp">
-          <WhatsApp />
-        </Section>
-
-        <Section icon={Headphones} title="Discord">
-          <Discord />
-        </Section>
-
-        <Section icon={Music} title="Spotify">
-          <Spotify />
-        </Section>
-
-        <Section icon={Power} title="Sistema">
-          <Row label="Não incomodar durante o foco" hint="Liga o Não incomodar do Windows enquanto o timer de foco roda">
-            <Toggle checked={s.focusDnd} onChange={(focusDnd) => updateSettings({ focusDnd })} />
-          </Row>
-          <Row label="Iniciar com o Windows">
-            <Toggle
-              checked={autostart}
-              onChange={(on) => invoke("set_autostart", { enabled: on }).then(() => setAutostart(on))}
-            />
-          </Row>
-        </Section>
-      </div>
+  return (
+    <div className="flex h-full text-white">
+      <nav className="flex w-[216px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-white/[0.06] bg-black/20 px-3 py-5 [scrollbar-width:none]">
+        <div className="flex items-center gap-2.5 px-2">
+          <div className="h-[18px] w-[42px] rounded-full bg-black shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.18),0_0_14px_rgba(10,132,255,0.25)]" />
+          <div className="leading-tight">
+            <div className="text-[15px] font-semibold tracking-tight">Navi</div>
+            <div className="text-[11px] text-white/40">Configurações</div>
+          </div>
+        </div>
+        {GROUPS.map((g) => (
+          <div key={g.id} className="flex flex-col gap-0.5">
+            <div className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-white/30">{g.label}</div>
+            {pages
+              .filter((p) => p.group === g.id)
+              .map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setPageId(p.id)}
+                  className={`relative flex items-center gap-2.5 rounded-lg px-2 py-[5px] text-left text-[13px] transition-colors ${
+                    p.id === page.id ? "text-white" : "text-white/65 hover:bg-white/[0.04] hover:text-white"
+                  }`}
+                >
+                  {p.id === page.id && (
+                    <motion.span
+                      layoutId="settings-nav"
+                      className="absolute inset-0 rounded-lg bg-white/[0.09] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)]"
+                      transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                    />
+                  )}
+                  <IconTile icon={p.icon} rgb={p.rgb} size={22} />
+                  <span className="relative">{p.label}</span>
+                </button>
+              ))}
+          </div>
+        ))}
+        <p className="mt-auto px-2 text-[11px] leading-snug text-white/30">As mudanças são aplicadas na hora.</p>
+      </nav>
+      <main className="min-w-0 flex-1 overflow-y-auto [scrollbar-width:thin]" key={page.id}>
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+          className="mx-auto flex max-w-[640px] flex-col gap-6 px-8 py-7"
+        >
+          <header className="flex items-center gap-3.5">
+            <IconTile icon={page.icon} rgb={page.rgb} size={40} />
+            <div>
+              <h1 className="text-[21px] font-semibold tracking-tight">{page.label}</h1>
+              <p className="text-[12.5px] text-white/45">{page.description}</p>
+            </div>
+          </header>
+          {page.content}
+        </motion.div>
+      </main>
     </div>
   );
 }
