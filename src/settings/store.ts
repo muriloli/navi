@@ -2,6 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createStore } from "../lib/store";
 
+export interface DisplayProfile {
+  id: string;
+  name: string;
+  /** Brightness as a gamma curve: 1 is neutral, above 1 lifts shadows and midtones. */
+  gamma: number;
+  /** 1 is neutral. */
+  contrast: number;
+}
+
 export interface Settings {
   position: "floating" | "notch";
   offsetY: number;
@@ -14,6 +23,11 @@ export interface Settings {
   showInFullscreen: boolean;
   material: "solid" | "glass";
   hideInApps: string[];
+  displayProfiles: DisplayProfile[];
+  /** Id of the profile picked by hand; empty keeps the original picture. */
+  displayProfile: string;
+  /** Process name (without .exe) → id of the profile applied while that app is focused. */
+  displayByApp: Record<string, string>;
   modules: Record<string, boolean>;
   shortcut: string;
   chatShortcut: string;
@@ -50,6 +64,12 @@ export const defaultSettings: Settings = {
   showInFullscreen: false,
   material: "solid",
   hideInApps: [],
+  displayProfiles: [
+    { id: "jogo", name: "Jogo", gamma: 1.3, contrast: 1.05 },
+    { id: "noite", name: "Noite", gamma: 0.85, contrast: 0.95 },
+  ],
+  displayProfile: "",
+  displayByApp: {},
   modules: {},
   shortcut: "Alt+Shift+Space",
   chatShortcut: "Alt+Shift+KeyC",

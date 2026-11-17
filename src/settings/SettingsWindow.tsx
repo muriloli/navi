@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, EyeOff, Keyboard, MessageCircle, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
+import { CalendarDays, EyeOff, Keyboard, MessageCircle, Monitor, Music, Palette, Power, Puzzle, Sparkles, Wrench } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -434,6 +434,59 @@ function HideInApps() {
   );
 }
 
+/** Setting `displayByApp`: the display profile applied while an app is focused. */
+function DisplayByApp() {
+  const s = useSettings();
+  const [draft, setDraft] = useState("");
+  const [profile, setProfile] = useState("");
+  const profiles = s.displayProfiles;
+  const chosen = profiles.some((p) => p.id === profile) ? profile : (profiles[0]?.id ?? "");
+  const add = () => {
+    const app = draft.trim().replace(/.exe$/i, "");
+    if (!app || !chosen) return;
+    const others = Object.fromEntries(Object.entries(s.displayByApp).filter(([a]) => a.toLowerCase() !== app.toLowerCase()));
+    updateSettings({ displayByApp: { ...others, [app]: chosen } });
+    setDraft("");
+  };
+
+  if (!profiles.length) return <Row label="Nenhum perfil" hint="Crie um perfil na aba Tela da ilha para ligá-lo a um app">{null}</Row>;
+  return (
+    <>
+      <Row label="Adicionar app" hint="Nome do processo, como aparece no Gerenciador de Tarefas → Detalhes. O perfil vale enquanto o app estiver em foco">
+        <div className="flex items-center gap-2">
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+            placeholder="nome-do-jogo"
+            className={`w-36 ${inputClass}`}
+          />
+          <select value={chosen} onChange={(e) => setProfile(e.target.value)} className={inputClass}>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={add} className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]">
+            Adicionar
+          </button>
+        </div>
+      </Row>
+      {Object.entries(s.displayByApp).map(([app, id]) => (
+        <Row key={app} label={app} hint={`Perfil: ${profiles.find((p) => p.id === id)?.name ?? "apagado"}`}>
+          <button
+            onClick={() => updateSettings({ displayByApp: Object.fromEntries(Object.entries(s.displayByApp).filter(([a]) => a !== app)) })}
+            className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
+          >
+            Remover
+          </button>
+        </Row>
+      ))}
+    </>
+  );
+}
+
 /** Edits an object setting as JSON; saves only when it parses. */
 function JsonField({ value, onChange, placeholder }: { value: object; onChange: (v: Record<string, never>) => void; placeholder: string }) {
   const [text, setText] = useState(() => (Object.keys(value).length ? JSON.stringify(value, null, 2) : ""));
@@ -636,6 +689,10 @@ export function SettingsWindow() {
 
         <Section icon={EyeOff} title="Esconder em apps">
           <HideInApps />
+        </Section>
+
+        <Section icon={Monitor} title="Perfis de tela por app">
+          <DisplayByApp />
         </Section>
 
         <Section icon={Puzzle} title="Módulos">
