@@ -229,7 +229,7 @@ fn place(window: &WebviewWindow) -> Option<(PhysicalPosition<i32>, f64)> {
 }
 
 /// True when the foreground window covers the whole primary monitor (games, video, F11).
-fn is_foreground_fullscreen() -> bool {
+pub(crate) fn is_foreground_fullscreen() -> bool {
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() {

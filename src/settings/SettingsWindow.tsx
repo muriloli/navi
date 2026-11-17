@@ -477,12 +477,13 @@ function Spotify() {
   );
 }
 
-function HideInApps() {
+function AppList({ field, hint }: { field: "hideInApps" | "gameModeClose"; hint: string }) {
   const s = useSettings();
+  const apps = s[field];
   const [draft, setDraft] = useState("");
   const add = () => {
     const app = draft.trim().replace(/\.exe$/i, "");
-    if (app && !s.hideInApps.some((a) => a.toLowerCase() === app.toLowerCase())) updateSettings({ hideInApps: [...s.hideInApps, app] });
+    if (app && !apps.some((a) => a.toLowerCase() === app.toLowerCase())) updateSettings({ [field]: [...apps, app] });
     setDraft("");
   };
 
@@ -498,10 +499,10 @@ function HideInApps() {
           className={`w-56 ${inputClass}`}
         />
       </Row>
-      {s.hideInApps.map((app) => (
-        <Row key={app} label={app} hint="A ilha some enquanto este app estiver em foco">
+      {apps.map((app) => (
+        <Row key={app} label={app} hint={hint}>
           <button
-            onClick={() => updateSettings({ hideInApps: s.hideInApps.filter((a) => a !== app) })}
+            onClick={() => updateSettings({ [field]: apps.filter((a) => a !== app) })}
             className="rounded-lg bg-white/[0.08] px-3 py-1.5 text-[12.5px] hover:bg-white/[0.12]"
           >
             Remover
@@ -809,7 +810,10 @@ export function SettingsWindow() {
       content: (
         <>
           <Section title="Esconder em apps">
-      <HideInApps />
+      <AppList field="hideInApps" hint="A ilha some enquanto este app estiver em foco" />
+          </Section>
+          <Section title="Modo Jogo: fechar ao ativar">
+      <AppList field="gameModeClose" hint="Recebe um pedido para fechar, como clicar no X; nada é encerrado à força" />
           </Section>
           <Section title="Perfis de tela por app">
       <DisplayByApp />

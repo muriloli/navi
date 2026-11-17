@@ -23,6 +23,10 @@ export interface Settings {
   showInFullscreen: boolean;
   material: "solid" | "glass";
   hideInApps: string[];
+  /** Process names (without .exe) asked to close when the game mode turns on. */
+  gameModeClose: string[];
+  /** The user read and accepted what the game mode does to other processes. */
+  gameModeAccepted: boolean;
   displayProfiles: DisplayProfile[];
   /** Id of the profile picked by hand; empty keeps the original picture. */
   displayProfile: string;
@@ -65,6 +69,8 @@ export const defaultSettings: Settings = {
   showInFullscreen: false,
   material: "solid",
   hideInApps: [],
+  gameModeClose: [],
+  gameModeAccepted: false,
   displayProfiles: [
     { id: "jogo", name: "Jogo", gamma: 1.3, contrast: 1.05 },
     { id: "noite", name: "Noite", gamma: 0.85, contrast: 0.95 },

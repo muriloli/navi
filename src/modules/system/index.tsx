@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BatteryCharging, BatteryMedium, Cpu, Gauge, MemoryStick, Sun, Volume1, Volume2, VolumeX } from "lucide-react";
+import { BatteryCharging, BatteryMedium, Cpu, Gamepad2, Gauge, MemoryStick, Sun, Volume1, Volume2, VolumeX } from "lucide-react";
 import { createStore } from "../../lib/store";
 import { Slider } from "../../lib/ui";
 import { showActivity } from "../../island/activities";
+import { updateSettings, useSettings } from "../../settings/store";
 import type { IslandModule } from "../types";
 
 interface Volume {
@@ -20,6 +21,15 @@ interface Battery {
   hasBattery: boolean;
   percent: number;
   isCharging: boolean;
+}
+/** Mirrors `State` in gamemode.rs. */
+interface GameMode {
+  active: boolean;
+  game: string;
+  contained: number;
+  freedMb: number;
+  closed: number;
+  elevated: boolean;
 }
 
 const volumeStore = createStore<Volume>({ level: 0, isMuted: false });
@@ -90,7 +100,88 @@ function Tile({ icon: Icon, label, value, pct, color }: { icon: typeof Cpu; labe
   );
 }
 
+function GameModeRow({ onConsent }: { onConsent: () => void }) {
+  const accepted = useSettings().gameModeAccepted;
+  const polled = usePoll<GameMode>("game_mode_state", 3000);
+  const [set, setSet] = useState<GameMode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mode = set ?? polled;
+  const active = !!mode?.active;
+
+  const toggle = async () => {
+    if (!active && !accepted) return onConsent();
+    setBusy(true);
+    setSet(await invoke<GameMode>("game_mode", { on: !active }));
+    setBusy(false);
+  };
+  useEffect(() => setSet(null), [polled]);
+
+  const details = mode && [
+    mode.game ? `Jogo: ${mode.game}` : "Abra o jogo",
+    `${mode.contained} apps contidos`,
+    mode.freedMb > 0 && `${(mode.freedMb / 1024).toFixed(1)} GB liberados`,
+    mode.closed > 0 && `${mode.closed} fechados`,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors ${active ? "bg-[#30D158]/[0.14]" : "bg-white/[0.06]"}`}>
+      <Gamepad2 size={17} className={active ? "text-[#30D158]" : "text-white/70"} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="text-[13px] font-medium">Modo Jogo</div>
+        <div className="truncate text-[11.5px] text-white/50">
+          {busy ? (active ? "Devolvendo tudo ao normal…" : "Otimizando…") : active ? details : "Tudo para o jogo, o resto em segundo plano"}
+        </div>
+      </div>
+      <button
+        onClick={toggle}
+        disabled={busy}
+        className={`shrink-0 rounded-full px-3.5 py-1 text-[12.5px] font-medium disabled:opacity-50 ${
+          active ? "bg-white/[0.1] hover:bg-white/[0.16]" : "bg-[#30D158] text-black hover:bg-[#30D158]/90"
+        }`}
+      >
+        {active ? "Desligar" : "Ativar"}
+      </button>
+    </div>
+  );
+}
+
+function GameModeConsent({ onDone }: { onDone: () => void }) {
+  const accept = () => {
+    updateSettings({ gameModeAccepted: true });
+    invoke("game_mode", { on: true });
+    onDone();
+  };
+  return (
+    <div className="flex h-full flex-col gap-2.5 px-4 pb-4">
+      <div className="flex items-center gap-2 text-[14px] font-semibold">
+        <Gamepad2 size={17} className="text-[#30D158]" />
+        Antes de ativar o Modo Jogo
+      </div>
+      <p className="text-[12px] leading-relaxed text-white/65">
+        A Navi passa a gerenciar os outros programas enquanto o modo estiver ligado: o app em tela cheia ganha prioridade alta, os demais
+        vão para prioridade baixa e modo de eficiência (nos núcleos de economia, quando o processador tiver) e têm a memória liberada. O
+        plano de energia vai para Alto desempenho e os apps da sua lista em Configurações recebem um pedido para fechar. Ao desligar, tudo
+        volta como estava.
+      </p>
+      <div className="mt-auto flex justify-end gap-2">
+        <button onClick={onDone} className="rounded-full px-3.5 py-1 text-[12.5px] text-white/70 hover:bg-white/10">
+          Cancelar
+        </button>
+        <button onClick={accept} className="rounded-full bg-[#30D158] px-3.5 py-1 text-[12.5px] font-medium text-black hover:bg-[#30D158]/90">
+          Concordo e ativar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SystemTab() {
+  const [consent, setConsent] = useState(false);
+  if (consent) return <GameModeConsent onDone={() => setConsent(false)} />;
+  return <SystemPanel onConsent={() => setConsent(true)} />;
+}
+
+function SystemPanel({ onConsent }: { onConsent: () => void }) {
   const stats = usePoll<Stats>("get_system_stats", 2000);
   const battery = usePoll<Battery>("get_battery", 30_000);
   const volume = volumeStore.use();
@@ -146,6 +237,7 @@ function SystemTab() {
           </div>
         )}
       </div>
+      <GameModeRow onConsent={onConsent} />
     </div>
   );
 }
@@ -155,7 +247,7 @@ export const systemModule: IslandModule = {
   label: "Sistema",
   icon: Gauge,
   Tab: SystemTab,
-  height: 176,
+  height: 236,
   start() {
     invoke<Volume>("get_volume").then(volumeStore.set);
     listen<Volume>("volume://changed", ({ payload }) => {

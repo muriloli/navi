@@ -4,6 +4,7 @@ mod claude_code;
 mod discord;
 mod display;
 mod focus;
+mod gamemode;
 mod github;
 mod gmail;
 mod google;
@@ -78,6 +79,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "quit" => {
                 let _ = focus::focus_dnd_end();
                 display::restore();
+                gamemode::restore();
                 app.exit(0);
             }
             _ => {}
@@ -87,6 +89,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// Entry point of the elevated helper the installer's scheduled tasks start.
+pub fn game_mode_admin(on: bool) {
+    gamemode::admin(on);
 }
 
 pub fn run() {
@@ -100,6 +107,8 @@ pub fn run() {
             island::is_backdrop_dark,
             island::island_presence,
             github::github_month,
+            gamemode::game_mode,
+            gamemode::game_mode_state,
             discord::discord_state,
             discord::discord_connect,
             discord::discord_remove_account,
@@ -166,6 +175,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             build_tray(handle)?;
+            gamemode::recover();
             shortcut::apply(handle, &settings::read());
             wake::apply(handle, &settings::read());
             island::apply(&settings::read());

@@ -1,0 +1,24 @@
+TERMOS DE USO DA NAVI
+
+Leia com atenção antes de instalar. Ao clicar em "Concordo", você autoriza a Navi a fazer o que está descrito abaixo sem pedir permissão de novo a cada uso.
+
+1. MODO JOGO
+
+Enquanto o Modo Jogo estiver ligado, a Navi gerencia os programas do seu computador para dar o máximo de desempenho ao jogo:
+
+- o app em tela cheia recebe prioridade alta e fica fora da economia de energia do Windows;
+- os demais programas da sua conta passam para prioridade baixa e modo de eficiência e têm parte da memória liberada;
+- o plano de energia muda para Alto desempenho (ou o modo de energia para Melhor desempenho);
+- os apps que você colocar na lista "Modo Jogo: fechar ao ativar" recebem um pedido para fechar, como se você clicasse no X;
+- a memória em espera do Windows é esvaziada;
+- os serviços Windows Update, Otimização de Entrega, BITS e Windows Search são pausados.
+
+Ao desligar o Modo Jogo, tudo volta como estava: prioridades, plano de energia e serviços. Se a Navi for fechada com o modo ligado, ela desfaz as mudanças na próxima vez que abrir.
+
+2. PERMISSÃO DE ADMINISTRADOR
+
+Pausar serviços do Windows e esvaziar a memória em espera exigem permissão de administrador. Para isso, o instalador cria duas tarefas agendadas do Windows ("Navi\ModoJogoOn" e "Navi\ModoJogoOff") que rodam com privilégios elevados somente quando você liga ou desliga o Modo Jogo. Elas não fazem nada além do descrito no item 1. As tarefas são removidas quando a Navi é desinstalada.
+
+3. O QUE A NAVI NÃO FAZ
+
+A Navi não encerra programas à força, não apaga arquivos nem caches e não altera configurações permanentes do Windows.
