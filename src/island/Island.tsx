@@ -241,7 +241,9 @@ export function Island() {
           y: mode === "hidden" ? -(size.h * scale + top + 12) : 0,
           opacity: mode === "hidden" ? 0 : 1,
           boxShadow,
-          backgroundColor: glass ? (light ? "rgba(255,255,255,0.55)" : "rgba(18,18,22,0.5)") : light ? "#fff" : "#000",
+          backgroundColor: glass
+            ? `rgba(${light ? "255,255,255" : "18,18,22"},${mode === "expanded" ? 0.9 : 0.78})`
+            : light ? "#fff" : "#000",
         }}
         transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
