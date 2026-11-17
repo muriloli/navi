@@ -356,7 +356,7 @@ function Discord() {
     <>
       <Row
         label="Client ID"
-        hint="discord.com/developers/applications → New Application → OAuth2 → copie o Client ID e, em Redirects, adicione http://localhost"
+        hint="discord.com/developers/applications → New Application → OAuth2 → copie o Client ID; em Redirects, clique em Add Redirect, escreva http://localhost e clique em Save Changes"
       >
         <input
           value={clientId}
