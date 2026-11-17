@@ -58,9 +58,10 @@ function CopyButton({ text }: { text: string }) {
     <button
       onClick={copy}
       aria-label="Copiar"
-      className={`absolute -right-7 top-0 grid h-6 w-6 place-items-center rounded-md text-white/40 transition-opacity hover:bg-white/10 hover:text-white ${copied ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+      className="mt-1 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-white/35 transition-colors hover:bg-white/10 hover:text-white group-hover:text-white/60"
     >
-      {copied ? <Check size={13} className="text-[#30D158]" /> : <Copy size={13} />}
+      {copied ? <Check size={12} className="text-[#30D158]" /> : <Copy size={12} />}
+      {copied ? "Copiado" : "Copiar"}
     </button>
   );
 }
@@ -84,7 +85,7 @@ function Message({ m, live }: { m: ChatMessage; live: boolean }) {
         </div>
       ))}
       {m.text && (
-        <div className="group relative">
+        <div className="group flex flex-col items-start">
           <div className="select-text whitespace-pre-wrap text-[13.5px] leading-relaxed text-white/90">
             <RichText text={m.text} />
           </div>
