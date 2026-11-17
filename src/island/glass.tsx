@@ -84,6 +84,7 @@ export function GlassBackdrop({ w, h, radius, active }: { w: number; h: number; 
           width: w + 2 * GLASS_MARGIN,
           height: h + 2 * GLASS_MARGIN,
           transform: "translateX(-50%)",
+          opacity: active ? 1 : 0,
           filter: "url(#navi-glass) saturate(1.6) brightness(1.05)",
         }}
       />

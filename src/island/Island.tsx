@@ -208,7 +208,8 @@ export function Island() {
   }, [mode, size.w, size.h, top, scale]);
 
   const light = settings.adaptiveColor && darkBackdrop;
-  const glass = settings.material === "glass";
+  const glassSetting = settings.material === "glass";
+  const glass = glassSetting && (mode === "expanded" || mode === "activity");
   const accent = accentOf(settings, media.accent);
   const glow = accent && settings.glow > 0 && (showMedia || mode !== "compact") ? settings.glow : 0;
   const glowColor = accent ?? "0 0 0";
@@ -248,9 +249,9 @@ export function Island() {
         }}
         transition={{ ...spring, opacity: { duration: 0.2 }, boxShadow: { duration: 0.6 }, backgroundColor: { duration: 0.35 } }}
       >
+        {glassSetting && <GlassBackdrop w={size.w} h={size.h} radius={radius} active={glass} />}
         {glass && (
           <>
-            <GlassBackdrop w={size.w} h={size.h} radius={radius} active={mode !== "hidden"} />
             <motion.div
               className="pointer-events-none absolute inset-0"
               animate={{ backgroundColor: `rgba(${light ? "255,255,255" : "12,12,16"},${mode === "expanded" ? 0.5 : 0.3})` }}
