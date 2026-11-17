@@ -15,6 +15,9 @@ import { islandState } from "./state";
 // Must match the main window size in tauri.conf.json.
 const WINDOW_WIDTH = 800;
 const COMPACT_HEIGHT = 34;
+// Resting size over a fullscreen window when the island stays visible there.
+const SLIM_WIDTH = 96;
+const SLIM_HEIGHT = 5;
 const EXPANDED_WIDTH = 600;
 const HEADER_HEIGHT = 48;
 const DEFAULT_TAB_HEIGHT = 200;
@@ -36,6 +39,7 @@ function useWindowSignals() {
 
   useEffect(() => {
     invoke<boolean>("is_backdrop_dark").then(setDarkBackdrop);
+    invoke<boolean>("is_fullscreen").then(setFullscreen);
     const unlisten = [
       listen<boolean>("island://hover", ({ payload }) => {
         setHovered(payload);
@@ -144,7 +148,11 @@ export function Island() {
   const media = useMedia();
   const timer = useTimer();
   const activities = useActivities();
-  const { hovered, fullscreen, darkBackdrop } = useWindowSignals();
+  const { hovered, fullscreen: covered, darkBackdrop } = useWindowSignals();
+  // A fullscreen window hides the island, unless the user keeps it visible there: then it rests
+  // as a thin bar and only grows on hover.
+  const fullscreen = covered && !settings.showInFullscreen;
+  const slim = covered && settings.showInFullscreen;
   const { pinned, locked, tab: tabId } = islandState.use();
   const setTabId = (tab: string) => islandState.set((s) => ({ ...s, tab }));
   const [expanded, setExpanded] = useState(false);
@@ -189,9 +197,11 @@ export function Island() {
       ? { w: EXPANDED_WIDTH, h: HEADER_HEIGHT + (tab.height ?? DEFAULT_TAB_HEIGHT) }
       : mode === "activity"
         ? { w: activity.width, h: activity.height }
-        : { w: showMedia || showTimer ? 252 : 136, h: COMPACT_HEIGHT };
+        : slim
+          ? { w: SLIM_WIDTH, h: SLIM_HEIGHT }
+          : { w: showMedia || showTimer ? 252 : 136, h: COMPACT_HEIGHT };
   const viewKey =
-    mode === "expanded" ? "expanded" : mode === "activity" ? activity.id : `compact-${+showMedia}${+showTimer}`;
+    mode === "expanded" ? "expanded" : mode === "activity" ? activity.id : slim ? "slim" : `compact-${+showMedia}${+showTimer}`;
 
   const notch = settings.position === "notch";
   const top = notch ? 0 : settings.offsetY;
@@ -212,7 +222,7 @@ export function Island() {
 
   const light = settings.adaptiveColor && darkBackdrop;
   const accent = accentOf(settings, media.accent);
-  const glow = accent && settings.glow > 0 && (showMedia || mode !== "compact") ? settings.glow : 0;
+  const glow = accent && settings.glow > 0 && (mode !== "compact" || (showMedia && !slim)) ? settings.glow : 0;
   const glowColor = accent ?? "0 0 0";
   const boxShadow = [
     `0 0 ${12 + 26 * glow}px rgb(${glowColor} / ${glow ? 0.12 + 0.3 * glow : 0})`,
@@ -266,7 +276,7 @@ export function Island() {
             ) : mode === "activity" ? (
               activity.content
             ) : (
-              <Compact showMedia={showMedia} showTimer={showTimer} />
+              !slim && <Compact showMedia={showMedia} showTimer={showTimer} />
             )}
           </motion.div>
         </AnimatePresence>

@@ -584,6 +584,9 @@ export function SettingsWindow() {
           <Row label="Reduzir movimento" hint="Troca as molas por transições curtas">
             <Toggle checked={s.reducedMotion} onChange={(reducedMotion) => updateSettings({ reducedMotion })} />
           </Row>
+          <Row label="Mostrar em tela cheia" hint="Mantém a ilha visível sobre vídeos e jogos em tela cheia">
+            <Toggle checked={s.showInFullscreen} onChange={(showInFullscreen) => updateSettings({ showInFullscreen })} />
+          </Row>
         </Section>
 
         <Section icon={Puzzle} title="Módulos">

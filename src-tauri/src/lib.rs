@@ -94,6 +94,7 @@ pub fn run() {
             shortcut::shortcut_conflicts,
             island::set_island_rect,
             island::is_backdrop_dark,
+            island::is_fullscreen,
             settings::load_settings,
             settings::save_settings,
             media::media_state,

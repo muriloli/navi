@@ -54,12 +54,19 @@ impl Rect {
 static ISLAND_RECT: Mutex<Rect> = Mutex::new(Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 });
 
 static BACKDROP_DARK: AtomicBool = AtomicBool::new(false);
+/// Whether a fullscreen window is in the foreground. Kept so the frontend can ask
+/// on load: the first `island://fullscreen` event can fire before the webview is listening.
+static FULLSCREEN: AtomicBool = AtomicBool::new(false);
 /// Mirrors the `adaptiveColor` setting: the backdrop is only sampled while something uses it.
 static ADAPTIVE_COLOR: AtomicBool = AtomicBool::new(true);
+/// Mirrors the `showInFullscreen` setting: when on, a fullscreen window does not hide the island.
+static SHOW_IN_FULLSCREEN: AtomicBool = AtomicBool::new(false);
 
-/// Keeps the backdrop sampling in step with the `adaptiveColor` setting (on unless set to false).
+/// Keeps the loop in step with the settings it reads: `adaptiveColor` (on unless set to false)
+/// and `showInFullscreen` (off unless set to true).
 pub fn apply(settings: &serde_json::Value) {
     ADAPTIVE_COLOR.store(settings["adaptiveColor"].as_bool() != Some(false), Ordering::Relaxed);
+    SHOW_IN_FULLSCREEN.store(settings["showInFullscreen"].as_bool() == Some(true), Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -70,6 +77,11 @@ pub fn set_island_rect(rect: Rect) {
 #[tauri::command]
 pub fn is_backdrop_dark() -> bool {
     BACKDROP_DARK.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn is_fullscreen() -> bool {
+    FULLSCREEN.load(Ordering::Relaxed)
 }
 
 /// Mean luminance (0..1) of a screen region, in physical pixels.
@@ -188,13 +200,18 @@ pub fn start(app: &AppHandle) {
                 let now_fullscreen = is_foreground_fullscreen();
                 if now_fullscreen != fullscreen {
                     fullscreen = now_fullscreen;
+                    FULLSCREEN.store(fullscreen, Ordering::Relaxed);
                     let _ = window.emit("island://fullscreen", fullscreen);
                 }
             }
 
+            // The frontend decides what a fullscreen window means (hide, or rest as a thin bar when
+            // `showInFullscreen` is on); here it only matters whether the island is hidden.
+            let hidden = fullscreen && !SHOW_IN_FULLSCREEN.load(Ordering::Relaxed);
+
             let Some((origin, scale)) = placement else { continue };
 
-            if tick % 30 == 0 && !fullscreen && ADAPTIVE_COLOR.load(Ordering::Relaxed) {
+            if tick % 30 == 0 && !hidden && ADAPTIVE_COLOR.load(Ordering::Relaxed) {
                 if let Some(luma) = backdrop_luma(origin, scale) {
                     let was = BACKDROP_DARK.load(Ordering::Relaxed);
                     let dark = if was { luma < DARK_EXIT } else { luma < DARK_ENTER };
@@ -210,7 +227,7 @@ pub fn start(app: &AppHandle) {
             }
             let x = (cursor.x - origin.x) as f64 / scale;
             let y = (cursor.y - origin.y) as f64 / scale;
-            let inside = !fullscreen && ISLAND_RECT.lock().unwrap().contains(x, y);
+            let inside = !hidden && ISLAND_RECT.lock().unwrap().contains(x, y);
 
             if inside != hovering {
                 hovering = inside;

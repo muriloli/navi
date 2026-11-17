@@ -11,6 +11,7 @@ export interface Settings {
   glow: number;
   reducedMotion: boolean;
   adaptiveColor: boolean;
+  showInFullscreen: boolean;
   modules: Record<string, boolean>;
   shortcut: string;
   chatShortcut: string;
@@ -44,6 +45,7 @@ export const defaultSettings: Settings = {
   glow: 0.6,
   reducedMotion: false,
   adaptiveColor: true,
+  showInFullscreen: false,
   modules: {},
   shortcut: "Alt+Shift+Space",
   chatShortcut: "Alt+Shift+KeyC",
