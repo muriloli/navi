@@ -1,13 +1,27 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Check, Copy, KeyRound, Mic, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench } from "lucide-react";
+import { ArrowUp, Check, Copy, KeyRound, Mic, SquareTerminal, RotateCcw, ShieldAlert, Sparkles, Square, Wrench, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { IslandModule } from "../types";
 import { showActivity } from "../../island/activities";
 import { islandState } from "../../island/state";
 import { useSettings } from "../../settings/store";
-import { answer, cancel, hasApiKey, listen as listenVoice, onReplyDone, requestFocus, reset, send, useChat, wake, type ChatMessage } from "./store";
+import {
+  answer,
+  cancel,
+  hasApiKey,
+  listen as listenVoice,
+  onReplyDone,
+  requestFocus,
+  reset,
+  send,
+  setDraft,
+  unqueue,
+  useChat,
+  wake,
+  type ChatMessage,
+} from "./store";
 
 const prettyShortcut = (s: string) => s.replace(/Key|Digit/g, "").replace("Space", "Espaço").split("+").join(" + ");
 
@@ -131,9 +145,8 @@ function ConfirmCard() {
 }
 
 function AiTab() {
-  const { messages, busy, focusTick, listening, heard, voiceError } = useChat();
+  const { messages, busy, focusTick, listening, heard, voiceError, draft, queue } = useChat();
   const settings = useSettings();
-  const [draft, setDraft] = useState("");
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -148,10 +161,14 @@ function AiTab() {
   }, [focusTick, hasKey]);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [messages]);
+  }, [messages, queue]);
+  useEffect(() => {
+    const el = input.current;
+    if (focusTick && el) el.setSelectionRange(el.value.length, el.value.length);
+  }, [focusTick]);
 
   const submit = () => {
-    if (!draft.trim() || busy) return;
+    if (!draft.trim()) return;
     send(draft);
     setDraft("");
   };
@@ -177,6 +194,21 @@ function AiTab() {
           <div className="flex flex-col gap-3 py-1">
             {messages.map((m, i) => (
               <Message key={m.id} m={m} live={busy && i === messages.length - 1} />
+            ))}
+            {queue.map((q) => (
+              <div key={q.id} className="flex items-center justify-end gap-1.5">
+                <span className="text-[10.5px] uppercase tracking-wide text-white/30">Na fila</span>
+                <div className="max-w-[80%] rounded-2xl rounded-br-md bg-white/[0.06] px-3 py-1.5 text-[13px] text-white/55 ring-1 ring-inset ring-dashed ring-white/15">
+                  {q.text}
+                </div>
+                <button
+                  onClick={() => unqueue(q.id)}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-white/35 hover:bg-white/10 hover:text-white"
+                  aria-label="Tirar da fila"
+                >
+                  <X size={12} />
+                </button>
+              </div>
             ))}
           </div>
         ) : (
@@ -215,10 +247,10 @@ function AiTab() {
                 submit();
               }
             }}
-            placeholder={listening ? "Ouvindo…" : "Mensagem para o Claude"}
+            placeholder={listening ? "Ouvindo…" : busy ? "Escreva; vai depois da resposta" : "Mensagem para o Claude"}
             className="max-h-24 flex-1 resize-none bg-transparent py-2 text-[13.5px] leading-5 outline-none placeholder:text-white/30 [field-sizing:content]"
           />
-          {!busy && !draft.trim() ? (
+          {(!busy || listening) && !draft.trim() ? (
             <button
               onClick={listenVoice}
               className={`relative mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-full ${listening ? "bg-[#FF453A] text-white" : "text-white/55 hover:bg-white/10 hover:text-white"}`}
@@ -235,12 +267,11 @@ function AiTab() {
             </button>
           ) : (
           <button
-            onClick={busy ? cancel : submit}
-            disabled={!busy && !draft.trim()}
-            className="mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white text-black transition-opacity disabled:opacity-25"
-            aria-label={busy ? "Parar" : "Enviar"}
+            onClick={draft.trim() ? submit : cancel}
+            className="mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white text-black"
+            aria-label={draft.trim() ? (busy ? "Pôr na fila" : "Enviar") : "Parar"}
           >
-            {busy ? <Square size={11} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={15} strokeWidth={2.25} />}
+            {draft.trim() ? <ArrowUp size={15} strokeWidth={2.25} /> : <Square size={11} fill="currentColor" strokeWidth={0} />}
           </button>
           )}
         </div>
