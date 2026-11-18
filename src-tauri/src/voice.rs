@@ -1,5 +1,7 @@
 //! Speech to text with whisper.cpp running locally: free, offline and independent of the
 //! Windows speech service. The binary and model are downloaded once to `%APPDATA%\Ilha\whisper`.
+//! It runs on the graphics card through Vulkan (any recent AMD, NVIDIA or Intel driver) and
+//! falls back to the processor when there is none.
 //! Audio comes from the default microphone through waveIn (16 kHz mono PCM).
 
 use futures_util::StreamExt;
@@ -22,11 +24,16 @@ const BUFFERS: usize = 4;
 /// Speech must be this many times louder than the room noise measured while recording.
 const SPEECH_OVER_NOISE: f32 = 3.0;
 const MIN_SPEECH_RMS: f32 = 0.006;
-const END_SILENCE: Duration = Duration::from_millis(2_200);
+/// Short, since a cut-off sentence lands in the input and the next dictation continues it.
+const END_SILENCE: Duration = Duration::from_millis(1_200);
 const NO_SPEECH: Duration = Duration::from_secs(8);
 const MAX_LENGTH: Duration = Duration::from_secs(90);
 
 const BIN_URL: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip";
+/// whisper.cpp ships no Vulkan build for Windows; llama.cpp's backend from the same ggml release
+/// loads into it. Keep the two releases in step when updating either.
+const GPU_URL: &str = "https://github.com/ggml-org/llama.cpp/releases/download/b11433/llama-b11433-bin-win-vulkan-x64.zip";
+const GPU_DLL: &str = "ggml-vulkan.dll";
 const MODEL: &str = "ggml-large-v3-turbo-q5_0.bin";
 const MODEL_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin";
 /// Models of earlier versions, removed once the current one is in place.
@@ -43,6 +50,10 @@ fn dir() -> PathBuf {
 
 fn cli() -> PathBuf {
     dir().join(r"bin\Release\whisper-cli.exe")
+}
+
+fn gpu() -> PathBuf {
+    dir().join(r"bin\Release").join(GPU_DLL)
 }
 
 fn model() -> PathBuf {
@@ -186,7 +197,7 @@ fn prompt() -> String {
 
 #[tauri::command]
 pub fn voice_ready() -> bool {
-    cli().exists() && model().exists()
+    cli().exists() && gpu().exists() && model().exists()
 }
 
 /// Records one utterance and returns its text. `on_status` reports "transcrevendo" once
@@ -245,8 +256,25 @@ pub async fn voice_install(on_progress: Channel<u32>) -> Result<(), String> {
             )?;
             let _ = std::fs::remove_file(&zip);
         }
+        if !gpu().exists() {
+            let zip = dir().join("vulkan.zip");
+            download(GPU_URL, &zip, &on_progress, (3, 5)).await?;
+            let unpacked = dir().join("vulkan");
+            crate::pc::powershell(
+                "Expand-Archive -LiteralPath $env:ILHA_ZIP -DestinationPath $env:ILHA_TMP -Force; \
+                 Copy-Item (Join-Path $env:ILHA_TMP $env:ILHA_DLL) $env:ILHA_DEST",
+                &[
+                    ("ILHA_ZIP", &zip.to_string_lossy()),
+                    ("ILHA_TMP", &unpacked.to_string_lossy()),
+                    ("ILHA_DLL", GPU_DLL),
+                    ("ILHA_DEST", &gpu().to_string_lossy()),
+                ],
+            )?;
+            let _ = std::fs::remove_file(&zip);
+            let _ = std::fs::remove_dir_all(&unpacked);
+        }
         if !model().exists() {
-            download(MODEL_URL, &model(), &on_progress, (3, 97)).await?;
+            download(MODEL_URL, &model(), &on_progress, (8, 92)).await?;
         }
         for old in OLD_MODELS {
             let _ = std::fs::remove_file(dir().join(old));
