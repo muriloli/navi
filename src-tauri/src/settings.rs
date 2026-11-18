@@ -52,6 +52,7 @@ pub fn save_settings(app: AppHandle, settings: Value) -> Result<(), String> {
     crate::island::apply(&settings);
     crate::display::apply(&settings);
     crate::discord::apply(&settings);
+    crate::dock::apply(&app, &settings);
     let _ = app.emit("settings://changed", &settings);
     Ok(())
 }

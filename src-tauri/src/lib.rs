@@ -3,6 +3,7 @@ mod audio;
 mod claude_code;
 mod discord;
 mod display;
+mod dock;
 mod focus;
 mod gamemode;
 mod github;
@@ -80,6 +81,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = focus::focus_dnd_end();
                 display::restore();
                 gamemode::restore();
+                dock::restore_taskbar();
                 app.exit(0);
             }
             _ => {}
@@ -109,6 +111,12 @@ pub fn run() {
             github::github_month,
             gamemode::game_mode,
             gamemode::game_mode_state,
+            dock::dock_windows,
+            dock::dock_pinned,
+            dock::dock_icon,
+            dock::dock_focus,
+            dock::dock_launch,
+            dock::dock_rect,
             discord::discord_state,
             discord::discord_connect,
             discord::discord_remove_account,
@@ -192,6 +200,8 @@ pub fn run() {
             claude_code::start(handle);
             tasks::start(handle);
             spotify::start(handle);
+            dock::apply(handle, &settings::read());
+            dock::start(handle);
             Ok(())
         })
         .run(tauri::generate_context!())

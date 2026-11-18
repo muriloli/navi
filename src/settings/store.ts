@@ -23,6 +23,21 @@ export interface Settings {
   showInFullscreen: boolean;
   material: "solid" | "glass";
   hideInApps: string[];
+  /** Dock along the bottom of the screen in place of the Windows taskbar. */
+  dock: boolean;
+  dockIconSize: number;
+  dockMagnify: boolean;
+  /** Magnified size as a multiple of the icon size. */
+  dockZoom: number;
+  dockLabels: boolean;
+  dockGap: number;
+  /** Space between the icons and the edge of the bar. */
+  dockPadding: number;
+  /** Distance from the bottom of the screen. */
+  dockMargin: number;
+  dockOpacity: number;
+  /** Maximized windows stop above the dock instead of going under it. */
+  dockReserve: boolean;
   /** Process names (without .exe) asked to close when the game mode turns on. */
   gameModeClose: string[];
   /** The user read and accepted what the game mode does to other processes. */
@@ -69,6 +84,16 @@ export const defaultSettings: Settings = {
   showInFullscreen: false,
   material: "solid",
   hideInApps: [],
+  dock: false,
+  dockIconSize: 48,
+  dockMagnify: true,
+  dockZoom: 1.6,
+  dockLabels: true,
+  dockGap: 6,
+  dockPadding: 8,
+  dockMargin: 6,
+  dockOpacity: 0.55,
+  dockReserve: true,
   gameModeClose: [],
   gameModeAccepted: false,
   displayProfiles: [

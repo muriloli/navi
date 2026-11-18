@@ -1816,6 +1816,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.2.17",
  "keyring",
+ "png",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Music, Palette, Puzzle, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { CalendarDays, EyeOff, Headphones, Keyboard, MessageCircle, Music, Palette, PanelBottom, Puzzle, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { modules } from "../modules";
 import { Segmented, Slider, Toggle } from "../lib/ui";
 import { isModuleEnabled, updateSettings, useSettings } from "./store";
@@ -666,6 +666,40 @@ function DownloadRow({ label, ready: readyCmd, install, readyHint, missingHint }
   );
 }
 
+function DockSlider({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step = 1,
+  unit,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit: string;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <Row label={label} hint={hint} disabled={disabled}>
+      <div className="flex w-56 items-center gap-3">
+        <Slider value={value} min={min} max={max} step={step} onChange={onChange} />
+        <span className="w-11 text-right text-[12px] tabular-nums text-white/50">
+          {value}
+          {unit}
+        </span>
+      </div>
+    </Row>
+  );
+}
+
 interface Page {
   id: string;
   group: string;
@@ -795,6 +829,53 @@ export function SettingsWindow() {
       </Row>
       <Row label="Mostrar em tela cheia" hint="Mantém a ilha visível sobre vídeos e jogos em tela cheia">
         <Toggle checked={s.showInFullscreen} onChange={(showInFullscreen) => updateSettings({ showInFullscreen })} />
+      </Row>
+          </Section>
+        </>
+      ),
+    },
+    {
+      id: "dock",
+      group: "geral",
+      label: "Dock",
+      icon: PanelBottom,
+      rgb: "10 132 255",
+      description: "Barra de apps no lugar da barra de tarefas do Windows",
+      content: (
+        <>
+          <Section>
+      <Row label="Dock no lugar da barra de tarefas" hint="Esconde a barra do Windows e mostra os apps fixados e abertos; desligar devolve a barra como estava">
+        <Toggle checked={s.dock} onChange={(dock) => updateSettings({ dock })} />
+      </Row>
+          </Section>
+          <Section title="Tamanho">
+      <DockSlider label="Ícones" value={s.dockIconSize} min={28} max={80} unit="px" onChange={(dockIconSize) => updateSettings({ dockIconSize })} />
+      <DockSlider label="Espessura da barra" hint="Espaço entre os ícones e a borda da barra" value={s.dockPadding} min={2} max={20} unit="px" onChange={(dockPadding) => updateSettings({ dockPadding })} />
+      <DockSlider label="Espaço entre ícones" value={s.dockGap} min={0} max={20} unit="px" onChange={(dockGap) => updateSettings({ dockGap })} />
+      <DockSlider label="Distância da borda" value={s.dockMargin} min={0} max={30} unit="px" onChange={(dockMargin) => updateSettings({ dockMargin })} />
+          </Section>
+          <Section title="Animação">
+      <Row label="Aumentar ao passar o mouse" hint="Os ícones perto do cursor crescem">
+        <Toggle checked={s.dockMagnify} onChange={(dockMagnify) => updateSettings({ dockMagnify })} />
+      </Row>
+      <DockSlider
+        label="Quanto aumenta"
+        value={Math.round(s.dockZoom * 100)}
+        min={120}
+        max={220}
+        step={10}
+        unit="%"
+        disabled={!s.dockMagnify}
+        onChange={(zoom) => updateSettings({ dockZoom: zoom / 100 })}
+      />
+      <Row label="Nome do app ao passar o mouse">
+        <Toggle checked={s.dockLabels} onChange={(dockLabels) => updateSettings({ dockLabels })} />
+      </Row>
+          </Section>
+          <Section title="Visual e janelas">
+      <DockSlider label="Fundo da barra" hint="0% deixa só os ícones" value={Math.round(s.dockOpacity * 100)} min={0} max={100} step={5} unit="%" onChange={(o) => updateSettings({ dockOpacity: o / 100 })} />
+      <Row label="Reservar espaço" hint="Janelas maximizadas param acima do dock em vez de passar por baixo">
+        <Toggle checked={s.dockReserve} onChange={(dockReserve) => updateSettings({ dockReserve })} />
       </Row>
           </Section>
         </>
