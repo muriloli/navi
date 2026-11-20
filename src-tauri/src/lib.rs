@@ -184,6 +184,7 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle();
+            settings::init(handle);
             build_tray(handle)?;
             gamemode::recover();
             shortcut::apply(handle, &settings::read());

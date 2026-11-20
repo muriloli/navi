@@ -4,6 +4,7 @@
 //! is focused. Leaving a profile puts back the ramp that was there before.
 
 use serde::Serialize;
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -185,6 +186,120 @@ pub fn display_active() -> Active {
 pub fn display_preview(gamma: f64, contrast: f64) -> Result<(), String> {
     set_curve(Some((gamma.clamp(0.4, 2.5), contrast.clamp(0.4, 1.6))))
 }
+
+/// A profile by name for the AI: exact (ignoring case) first, then by part of the name.
+fn find_profile<'a>(profiles: &'a [Value], name: &str) -> Result<&'a Value, String> {
+    let wanted = name.trim().to_lowercase();
+    let name_of = |p: &Value| p["name"].as_str().unwrap_or_default().to_lowercase();
+    if let Some(p) = profiles.iter().find(|p| name_of(p) == wanted) {
+        return Ok(p);
+    }
+    let partial: Vec<&Value> = profiles.iter().filter(|p| name_of(p).contains(&wanted)).collect();
+    match partial.as_slice() {
+        [p] => Ok(p),
+        [] => Err(format!("Não existe perfil \"{name}\". Perfis: {}.", names(profiles))),
+        _ => Err(format!("\"{name}\" combina com mais de um perfil: {}.", partial.iter().map(|p| p["name"].as_str().unwrap_or_default()).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+fn names(profiles: &[Value]) -> String {
+    if profiles.is_empty() {
+        return "nenhum criado".into();
+    }
+    profiles.iter().map(|p| p["name"].as_str().unwrap_or_default()).collect::<Vec<_>>().join(", ")
+}
+
+fn percent(v: &Value) -> i64 {
+    (v.as_f64().unwrap_or(1.0) * 100.0).round() as i64
+}
+
+fn status() -> Result<String, String> {
+    let settings = crate::settings::read();
+    let profiles = settings["displayProfiles"].as_array().cloned().unwrap_or_default();
+    let manual = settings["displayProfile"].as_str().unwrap_or_default();
+    let name_of = |id: &str| profiles.iter().find(|p| p["id"] == id).and_then(|p| p["name"].as_str()).unwrap_or("Original").to_owned();
+    let mut lines = vec![format!("Escolhido na aba Tela: {}", if manual.is_empty() { "Original".into() } else { name_of(manual) })];
+    let active = display_active();
+    if let Some(app) = &active.app {
+        lines.push(format!("Na tela agora: {} (regra automática enquanto {app} está em foco)", name_of(&active.profile)));
+    }
+    lines.push("Perfis:".into());
+    for p in &profiles {
+        lines.push(format!("- {}: brilho {}%, contraste {}%", p["name"].as_str().unwrap_or_default(), percent(&p["gamma"]), percent(&p["contrast"])));
+    }
+    if profiles.is_empty() {
+        lines.push("(nenhum)".into());
+    }
+    Ok(lines.join("\n"))
+}
+
+/// Picks a profile (or the original picture) and/or changes brightness and contrast of one.
+fn set(input: &Value) -> Result<String, String> {
+    let settings = crate::settings::read();
+    let mut profiles = settings["displayProfiles"].as_array().cloned().unwrap_or_default();
+    let mut chosen = settings["displayProfile"].as_str().unwrap_or_default().to_owned();
+    if let Some(name) = crate::ai::tools::opt(input, "profile") {
+        chosen = match name.trim().to_lowercase().as_str() {
+            "original" | "padrão" | "normal" | "nenhum" => String::new(),
+            _ => find_profile(&profiles, name)?["id"].as_str().unwrap_or_default().to_owned(),
+        };
+    }
+    let gamma = input["brightness"].as_f64().map(|v| ((v / 100.0).clamp(0.5, 2.0) * 20.0).round() / 20.0);
+    let contrast = input["contrast"].as_f64().map(|v| ((v / 100.0).clamp(0.5, 1.5) * 20.0).round() / 20.0);
+    if gamma.is_some() || contrast.is_some() {
+        if chosen.is_empty() {
+            return Err(format!("A imagem original não tem ajuste. Escolha um perfil para ajustar: {}.", names(&profiles)));
+        }
+        let profile = profiles.iter_mut().find(|p| p["id"] == chosen.as_str()).ok_or("Perfil não encontrado")?;
+        if let Some(g) = gamma {
+            profile["gamma"] = g.into();
+        }
+        if let Some(c) = contrast {
+            profile["contrast"] = c.into();
+        }
+    }
+    crate::settings::patch(serde_json::json!({ "displayProfile": chosen, "displayProfiles": profiles }))?;
+
+    let mut reply = match profiles.iter().find(|p| p["id"] == chosen.as_str()) {
+        Some(p) => format!("Perfil {}: brilho {}%, contraste {}%.", p["name"].as_str().unwrap_or_default(), percent(&p["gamma"]), percent(&p["contrast"])),
+        None => "Tela de volta à imagem original.".into(),
+    };
+    if let Some(app) = display_active().app {
+        reply += &format!(" Enquanto {app} estiver em foco, a regra automática dele continua valendo.");
+    }
+    Ok(reply)
+}
+
+pub const TOOLS: &[crate::ai::tools::Tool] = &[
+    crate::ai::tools::Tool {
+        name: "display_status",
+        description: "Mostra os perfis de tela da Navi (aba Tela: brilho e contraste do monitor), qual está escolhido e se uma regra automática por app está valendo agora.",
+        schema: || serde_json::json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |_| "Vendo os perfis de tela".into(),
+        run: |_| status(),
+    },
+    crate::ai::tools::Tool {
+        name: "display_set",
+        description: "Troca o perfil de tela da Navi (brilho e contraste do monitor) e/ou ajusta o brilho e o contraste de um perfil. profile é o nome de um perfil existente (ex.: Jogo, Noite) ou \"original\" para a imagem sem ajuste. brightness e contrast são porcentagens (100 = sem mudança; brilho de 50 a 200, contraste de 50 a 150) e mudam o perfil indicado em profile ou, sem ele, o perfil já escolhido; a imagem original não aceita ajuste. Para \"mais claro\" ou \"mais escuro\", veja os valores atuais em display_status e mude uns 10 a 20 pontos.",
+        schema: || serde_json::json!({
+            "type": "object",
+            "properties": {
+                "profile": { "type": "string", "description": "Nome do perfil, ou original" },
+                "brightness": { "type": "number", "minimum": 50, "maximum": 200, "description": "Brilho em %" },
+                "contrast": { "type": "number", "minimum": 50, "maximum": 150, "description": "Contraste em %" },
+            },
+            "additionalProperties": false,
+        }),
+        level: |_| crate::ai::tools::Level::Safe,
+        describe: |i| match (crate::ai::tools::opt(i, "profile"), i["brightness"].is_number() || i["contrast"].is_number()) {
+            (Some(p), false) => format!("Tela: perfil {p}"),
+            (Some(p), true) => format!("Tela: ajustando {p}"),
+            (None, _) => "Tela: ajustando o perfil".into(),
+        },
+        run: set,
+    },
+];
 
 pub fn start(app: &AppHandle) {
     recover();
