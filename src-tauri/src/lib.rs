@@ -98,8 +98,54 @@ pub fn game_mode_admin(on: bool) {
     gamemode::admin(on);
 }
 
+/// Appends to `%APPDATA%\Ilha\erros.log`. The release build has no console, so without this a
+/// failure at startup (when Windows opens it at logon, say) leaves no trace.
+pub(crate) fn log_error(message: &str) {
+    use std::io::Write;
+    let _ = std::fs::create_dir_all(settings::data_dir());
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(settings::data_dir().join("erros.log")) {
+        let _ = writeln!(file, "{} {message}", ai::local_timestamp());
+    }
+    eprintln!("[ilha] {message}");
+}
+
+/// At logon Windows may start the app before the taskbar exists, and then the tray icon cannot be
+/// added. That must not stop the app: keep trying in the background for a while.
+fn tray_with_retry(app: &AppHandle) {
+    let Err(e) = build_tray(app) else { return };
+    log_error(&format!("bandeja indisponível ({e}); tentando de novo"));
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let handle = app.clone();
+            if app.run_on_main_thread(move || {
+                let _ = tx.send(build_tray(&handle).is_ok());
+            }).is_err() {
+                return;
+            }
+            if rx.recv().unwrap_or(false) {
+                log_error("bandeja criada");
+                return;
+            }
+        }
+        log_error("bandeja: desisti depois de 2 minutos");
+    });
+}
+
 pub fn run() {
+    std::panic::set_hook(Box::new(|info| log_error(&format!("erro interno: {info}"))));
     tauri::Builder::default()
+        // The island is closed only from the tray's "Sair": Alt+F4 with the island focused (meant
+        // for a game, say) would otherwise end the whole app.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                }
+            }
+        })
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(shortcut::plugin())
         .invoke_handler(tauri::generate_handler![
@@ -184,7 +230,7 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle();
-            build_tray(handle)?;
+            tray_with_retry(handle);
             gamemode::recover();
             shortcut::apply(handle, &settings::read());
             wake::apply(handle, &settings::read());
@@ -205,5 +251,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|e| log_error(&format!("a Navi não conseguiu abrir: {e}")));
 }
