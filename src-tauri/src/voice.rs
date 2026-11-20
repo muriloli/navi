@@ -42,6 +42,8 @@ const OLD_MODELS: &[&str] = &["ggml-small.bin"];
 const BASE_VOCABULARY: &str = "Navi, Spotify, Claude, Claude Code, Obsidian, Gmail, Google Agenda, PowerShell";
 
 static STOP: AtomicBool = AtomicBool::new(false);
+/// True while the microphone is being recorded; the wake listener stays off meanwhile.
+pub static RECORDING: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 fn dir() -> PathBuf {
@@ -208,7 +210,10 @@ pub fn voice_listen(on_status: Channel<String>, auto_stop: bool) -> Result<Strin
         return Err("Baixe o reconhecimento de voz em Configurações → IA → Voz.".into());
     }
     STOP.store(false, Ordering::Relaxed);
-    let audio = record(auto_stop)?;
+    RECORDING.store(true, Ordering::Relaxed);
+    let audio = record(auto_stop);
+    RECORDING.store(false, Ordering::Relaxed);
+    let audio = audio?;
     if audio.is_empty() {
         return Ok(String::new());
     }

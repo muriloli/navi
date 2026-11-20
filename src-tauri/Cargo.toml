@@ -35,7 +35,10 @@ version = "0.58"
 features = [
   "Foundation",
   "Foundation_Collections",
+  "Globalization",
   "Media_Control",
+  "Media_SpeechRecognition",
+  "Storage",
   "Storage_Streams",
   "UI_Notifications",
   "UI_Notifications_Management",
