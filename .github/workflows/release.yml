@@ -1,0 +1,32 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      # The source stays private; the installer is published to the public repo, which the
+      # built-in token can't write to, so RELEASES_TOKEN is a token with access to it.
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        with:
+          owner: muriloli
+          repo: navi-releases
+          releaseCommitish: main
+          tagName: ${{ github.ref_name }}
+          releaseName: Navi ${{ github.ref_name }}
+          releaseBody: Baixe o `Navi_..._x64-setup.exe` abaixo e execute para instalar.

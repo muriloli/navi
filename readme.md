@@ -7,6 +7,15 @@ notificações, fim do timer).
 Feita com Tauri 2 + React 18 + TypeScript + Tailwind + Rust. Baseada no
 [Pillar](https://github.com/warpirate/pillar-dynamic-island-for-windows) (MIT).
 
+## Baixar
+
+Baixe o instalador `Navi_x.y.z_x64-setup.exe` da [última versão](https://github.com/muriloli/navi-releases/releases/latest)
+e execute. O Windows pode mostrar o aviso do SmartScreen porque o instalador não é assinado:
+clique em **Mais informações → Executar assim mesmo**.
+
+Para publicar uma versão nova, suba o número em `src-tauri/tauri.conf.json` e envie a tag:
+`git tag v0.2.0 && git push origin v0.2.0`. O GitHub Actions gera o instalador e cria o release.
+
 ## Rodar
 
 Pré-requisitos: Node 20+, Rust (toolchain MSVC) e Visual Studio Build Tools com C++.
